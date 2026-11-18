@@ -1,2 +1,6 @@
 pvenv/
 __pycache__/
+data/
+*.__pycache__
+genai-1-4.ipynb
+testings.ipynb
