@@ -1,0 +1,8 @@
+{
+    "dense_units": 64,
+    "dropout": 0.3,
+    "learning_rate": 0.002,
+    "reg_type": "l2",
+    "l1": 0.004621726369179639,
+    "l2": 1e-05
+}
