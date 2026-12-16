@@ -6,7 +6,7 @@ from pathlib import Path
 
 class AppSettings(BaseSettings):
 
-    model_config=SettingsConfigDict(env_file='.env',extra='ignore')
+    model_config=SettingsConfigDict(env_file=Path(__file__).resolve().parent.parent/'.env',env_file_encoding='utf-8',extra='ignore')
 
     BASEDIR:Path=Path(__file__).resolve().parent.parent
     DATADIR:Path=BASEDIR/'data'
@@ -43,20 +43,49 @@ class AppSettings(BaseSettings):
         "aadhaar": {
             "v_clean": 4.5,
             "v_tampered": 7.5,
-            "threshold": 6.2,     # Clean is ~4.9, Forged was 8.1 - 10.5
+            "threshold": 6.2,     # Clean is 4.9, Forged was 8.1 - 10.5
         },
-        "voterid": {
+        "voter_id": {
             "v_clean": 2.8,
             "v_tampered": 4.8,
-            "threshold": 3.8,     # Clean was ~3.0, Forged was 4.58
+            "threshold": 3.8,     # Clean was 3.0, Forged was 4.58
         },
         "pancard": {
             "v_clean": 6.5,
             "v_tampered": 9.5,
-            "threshold": 8.0,     # Clean is ~7.0 due to hologram/QR
+            "threshold": 8.0,     # Clean is 7.0 due to hologram/QR
         }
     }
+    #User Image Verification thresholds
+    FACE_MATCH_THRESHOLD:float=0.70
+    FACE_DETECTION_THRESHOLD:float=0.85
+    ADDRESS_MATCH_THRESHOLD:float=78
 
+    
+    #DB settings
+    DB_HOSTNAME:str
+    DB_USERNAME:str
+    DB_PASSWORD:str
+    DB_PORT:str
+    DB_NAME:str
+    SECRET_KEY:str
+    ALGORITHM:str
+    ACCESS_TOKEN_EXPIRE_MINUTES:int
+    TEMP_TOKEN_EXPIRE_MINUTES:int
+
+    #verification_system Mode
+    KYC_MODE:str='mock'
+
+    #URLS
+    DIGILOCKER_BASE_URL:str
+    DIGILOCKER_SESSION_PAYLOAD_ENTITY:str
+    REDIS_URL:str
+    REDIRECT_URL:str
+    PAN_REQUEST_ENTITY:str
+
+    #SANDBOX
+    API_KEY:str
+    API_SECRET_KEY:str
 
 
 settings=AppSettings()

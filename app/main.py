@@ -1,0 +1,158 @@
+from contextlib import asynccontextmanager
+from fastapi import FastAPI,Depends,HTTPException,status,Form,UploadFile,File
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+import time
+from datetime import datetime,date,timezone
+from typing import Literal,Optional
+import asyncio
+
+
+from scanner.pipeline import KYCPipeLine
+from db.database import get_db
+from config.settings import settings
+from gateway.schemas import GetConsentResult,KYCRecord
+from scanner.pipeline import KYCVerificationResponse,KYCVerificationLogs
+
+
+class HealthResponse(BaseModel):
+    model_load_status:bool
+    database_status:bool
+    status:str
+    kyc_mode:str
+
+
+pipeline_lock=asyncio.Lock()
+
+
+@asynccontextmanager
+async def lifecycle(app:FastAPI):
+    print(f"[STARTUP] Loading KYC pipeline Models (TFLite, RapidOCR, YuNet, SFace)... ")
+    app.state.pipeline=KYCPipeLine()
+    print(f"KYC Pipeline is Ready.....")
+    yield
+    print(f"[SHUTDOWN] Releasing Pipeline Resources")
+    app.state.pipeline=None
+
+app=FastAPI(
+    title=f"KYC and Biometric Verification API",
+    description=(
+        "CPU-optimized 7-stage KYC pre-screening, ELA tampering forensics, "
+        "document classification, OCR extraction, registry lookup, and 1:1 face verification."
+    ),
+    version="1.0.0",
+    lifespan=lifecycle
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=['*'],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+
+@app.get("/api/v1/kyc/health",response_model=HealthResponse,tags=['system'])
+def check_health(db:Session=Depends(get_db)):
+    model_load_status=getattr(app.state,"pipeline",None) is not None
+
+    db_ok=False
+    try:
+        db.execute(text("select 1"))
+        db_ok=True
+    except Exception:
+        db_ok=False
+
+    overall='healthy' if (model_load_status and db_ok) else "degraded"
+    return HealthResponse(
+        model_load_status=model_load_status,
+        database_status=db_ok,
+        status=overall,
+        kyc_mode=getattr(settings,'KYC_MODE','mock')
+    )
+
+@app.post("/api/v1/kyc/consent/initiate",response_model=GetConsentResult)
+async def get_user_digilocker_consent(user_local_consent:Literal['allow','reject']=Form(...,description="Allow/Reject"))->GetConsentResult:
+
+    api_key=settings.API_KEY
+    api_secret_key=settings.API_SECRET_KEY
+    normalized_consent=user_local_consent.strip().lower()
+    if getattr(app.state,'pipeline',None) is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,detail='Pipeline is Currently Not Ready')
+    if normalized_consent not in ['allow','reject']:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,detail=f"user consent: {normalized_consent} is not Allowed")
+    if normalized_consent=='reject':
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail=f"User Rejected the Consent : user consent :{normalized_consent}")
+    if normalized_consent=='allow':
+            consent_result=await app.state.pipeline.kyc_provider.initiate_digilocker_consent(
+                consent=normalized_consent,
+                api_key=api_key,
+                api_secret=api_secret_key
+            )
+            if not consent_result.consent_id:
+                raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail=consent_result.failure_reason or "Consent Initiation Failed")
+            return consent_result
+
+@app.post('/api/v1/kyc/verify',response_model=KYCVerificationResponse)
+async def verify_user(
+    user_local_consent:Literal['allow', 'reject'] = Form(...),
+    aadhaar_consent_id:str=Form(...,description='Your Consent_id/Session_id after giving Consent on Digilocker'),
+    user_doc_file:UploadFile=File(...,description="Scanned/photographed ID document (.jpg, .jpeg, .png)"),
+    user_selfie:UploadFile=File(...,description="Live Selfie Photo (.jpg, .jpeg, .png)"),
+    claimed_doc_type:Literal['pancard','aadhaar']=Form(...,description="Your primary Claimed doc_type"),
+    claimed_id_number:str=Form(...,min_length=5,max_length=14,description='ID number of Claimed Document'),
+    claimed_name:str=Form(...,min_length=3,max_length=100,description="Your Name"),
+    claimed_dob:str=Form(...,description="Your Date of Birth"),
+    claimed_gender:str=Form(...,min_length=1,max_length=15,description='Your Gender (M,F)'),
+    aadhaar_number: Optional[str] = Form(None,min_length=12,max_length=14,description="Your Aadhaar Number"),
+    claimed_address:str=Form(...,min_length=10,max_length=300,description='Your address'),
+    db:Session=Depends(get_db)
+):
+    pipeline:KYCPipeLine=getattr(app.state,'pipeline',None)
+    if pipeline is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="KYC verification pipeline is not initialized"
+        )
+    doc_bytes=await user_doc_file.read()
+    selfie_bytes=await user_selfie.read()
+
+    if not doc_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Uploaded Document is Empty'
+        )
+
+    if not selfie_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Uploaded Selfie is Empty'
+        )
+
+    doc_filename=user_doc_file.filename or 'primary_document.jpg'
+
+    async with pipeline_lock:
+        try:
+            return await pipeline.verify(
+                    user_local_consent=user_local_consent,
+                    aadhaar_consent_id=aadhaar_consent_id,
+                    doc_bytes=doc_bytes,
+                    selfie_bytes=selfie_bytes,
+                    claimed_doc_type=claimed_doc_type,
+                    claimed_id_number=claimed_id_number,
+                    claimed_name=claimed_name,
+                    claimed_dob=claimed_dob,
+                    claimed_address=claimed_address,
+                    claimed_gender=claimed_gender,
+                    aadhaar_number=aadhaar_number,
+                    doc_filename=doc_filename,
+                    db=db
+                )
+        except (ValueError,TypeError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc) or "Invalid KYC input (check DOB format, gender, consent, or ID fields)"
+            )

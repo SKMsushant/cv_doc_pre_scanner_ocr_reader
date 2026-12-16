@@ -82,7 +82,7 @@ def evaluate_tampering(image:np.ndarray,doc_type:str='aadhaar')->Tamperingresult
 
     anomalies=[]
 
-    if ela_discrepency[2]>settings.ELA_DISCREPANCY_THRESHOLD:
+    if ela_discrepency[2]>profile['threshold']:
         anomalies.append(f"Localized compression anomaly detected: peak region has {ela_discrepency[2]}x higher error rate than document baseline (possible cut-and-paste tampering")
     #if noise_inconsistency>settings.NOISE_INCONSISTENCY_THRESHOLD:
     #    anomalies.append(f"Sensor noise variance is non-uniform across document surface (possible synthetic or foreign element inserted)")

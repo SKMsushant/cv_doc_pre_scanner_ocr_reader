@@ -4,3 +4,4 @@ data/
 *.__pycache__
 genai-1-4.ipynb
 ttestings.ipynb
+.env
