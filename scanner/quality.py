@@ -16,14 +16,14 @@ def calculate_blur_score(image:np.ndarray):
     blur_score=float(laplacian.var())
     return blur_score
 
-def calculate_glare_ratio(image:np.ndarray,brightness_threshold:float=245.0,saturation_threshold:float=25.0):
-    hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV)
+def calculate_glare_ratio(image:np.ndarray,brightness_threshold:float=255.0,saturation_threshold:float=10.0):
+    hsv=cv2.cvtColor(image,cv2.COLOR_BGR2HSV)
     _,s,v=cv2.split(hsv)
     glare_pixels=((v>=brightness_threshold)&(s<=saturation_threshold))
     glare_ratio=float(np.sum(glare_pixels)/glare_pixels.size)
     return glare_ratio
 
 def calculate_brightness_score(image:np.ndarray):
-    gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY)
+    gray=cv2.cvtColor(image,cv2.COLOR_BGR2GRAY)
     brightness=float(np.mean(gray))
     return brightness

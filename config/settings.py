@@ -14,14 +14,14 @@ class AppSettings(BaseSettings):
     #Format & Resolution Gate
     MAX_FILE_SIZE_BYTES:int=5*1024*1024
     ALLOWED_EXTENSIONS:tuple[str,...]=('.jpg','.jpeg','.png')
-    MIN_DIM_PX:int=350
-    MAX_DIM_PX:int=500
+    MIN_DIM_PX:int=250
+    MAX_DIM_PX:int=400
 
     #Quality & Classifier
     OCR_MAX_WIDTH_PX:int=1024
     CLASSIFIER_IMG_SIZE:tuple[int,...]=(224,224)
     BLUR_THRESHOLD:float=100.0
-    GLARE_THRESHOLD:float=0.08
+    GLARE_THRESHOLD:float=0.25
     DOC_CONFIDENCE_THRESHOLD:float=.80
     BRIGHTNESS_MIN: float = 45.0          
     BRIGHTNESS_MAX: float = 240.0
@@ -57,9 +57,10 @@ class AppSettings(BaseSettings):
         }
     }
     #User Image Verification thresholds
-    FACE_MATCH_THRESHOLD:float=0.70
+    FACE_MATCH_THRESHOLD:float=0.45
     FACE_DETECTION_THRESHOLD:float=0.85
     ADDRESS_MATCH_THRESHOLD:float=78
+    LIVENESS_THRESHOLD:float=0.60
 
     
     #DB settings
@@ -68,13 +69,9 @@ class AppSettings(BaseSettings):
     DB_PASSWORD:str
     DB_PORT:str
     DB_NAME:str
-    SECRET_KEY:str
-    ALGORITHM:str
-    ACCESS_TOKEN_EXPIRE_MINUTES:int
-    TEMP_TOKEN_EXPIRE_MINUTES:int
 
     #verification_system Mode
-    KYC_MODE:str='mock'
+    KYC_MODE:str
 
     #URLS
     DIGILOCKER_BASE_URL:str

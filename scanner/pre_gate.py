@@ -67,7 +67,7 @@ def screen_document(file_bytes:bytes,file_name:str)->tuple[GateResult,Optional[n
                     passed=False,
                     stage='resolution',
                     failure_reasons=[
-                        f"Resolution ({w}x{h}) is too low.Minimum required: {settings.MAX_DIM_PX}px on long side and {settings.MIN_DIM_PX}px on short side."
+                        f" Document Resolution ({w}x{h}) is too low.Minimum required: {settings.MAX_DIM_PX}px on long side and {settings.MIN_DIM_PX}px on short side."
                     ],
                     metrics=QualityMetrics(
                         width=w,

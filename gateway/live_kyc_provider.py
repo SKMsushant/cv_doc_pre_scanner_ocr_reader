@@ -127,6 +127,7 @@ class LiveKYCProvider(KYCProviderInterface):
                         is_valid=is_valid,
                         doc_type=doc_type,
                         id_number=clean_id,
+                        status=status,
                         failure_reason=failure_reasons
                     )
                 session_headers={
@@ -173,6 +174,8 @@ class LiveKYCProvider(KYCProviderInterface):
                             doc_type=doc_type,
                             id_number=clean_id,
                             status=status,
+                            registered_name_match=bool(name_match) if name_match is not None else None,
+                            registered_dob_match=bool(dob_match) if dob_match is not None else None,
                             failure_reason=failure_reasons
                         )
                     status='ACTIVE'
@@ -190,6 +193,7 @@ class LiveKYCProvider(KYCProviderInterface):
                         is_valid=is_valid,
                         doc_type=doc_type,
                         id_number=clean_id,
+                        status=status,
                         failure_reason=[f"Network error contacting KYC gateway: {str(exc)}"]
                     )
         if doc_type=='aadhaar':
@@ -199,12 +203,15 @@ class LiveKYCProvider(KYCProviderInterface):
                     is_valid=False,
                     doc_type=doc_type,
                     id_number=clean_id,
+                    status=status,
                     failure_reason=failure_reasons
                 )
+            status='ACTIVE'
             return IdentiyConfirmationResult(
                     is_valid=True,
                     doc_type=doc_type,
-                    id_number=clean_id
+                    id_number=clean_id,
+                    status=status
                 )
 
     async def initiate_digilocker_consent(self,

@@ -74,7 +74,7 @@ def check_health(db:Session=Depends(get_db)):
         kyc_mode=getattr(settings,'KYC_MODE','mock')
     )
 
-@app.post("/api/v1/kyc/consent/initiate",response_model=GetConsentResult)
+@app.post("/api/v1/kyc/consent/initiate",response_model=GetConsentResult,tags=['user'])
 async def get_user_digilocker_consent(user_local_consent:Literal['allow','reject']=Form(...,description="Allow/Reject"))->GetConsentResult:
 
     api_key=settings.API_KEY
@@ -96,7 +96,7 @@ async def get_user_digilocker_consent(user_local_consent:Literal['allow','reject
                 raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail=consent_result.failure_reason or "Consent Initiation Failed")
             return consent_result
 
-@app.post('/api/v1/kyc/verify',response_model=KYCVerificationResponse)
+@app.post('/api/v1/kyc/verify',response_model=KYCVerificationResponse,tags=['user'])
 async def verify_user(
     user_local_consent:Literal['allow', 'reject'] = Form(...),
     aadhaar_consent_id:str=Form(...,description='Your Consent_id/Session_id after giving Consent on Digilocker'),
@@ -156,3 +156,46 @@ async def verify_user(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(exc) or "Invalid KYC input (check DOB format, gender, consent, or ID fields)"
             )
+
+@app.get("/api/v1/kyc/status/{verification_id}",response_model=KYCVerificationResponse,tags=['user'])
+def get_verification_status(verification_id:str,db:Session=Depends(get_db)):
+    record=db.query(KYCVerificationLogs).filter(KYCVerificationLogs.verification_id==verification_id).first()
+
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"verification ID {verification_id} not found"
+        )
+    
+    failure_reasons=record.failure_reasons.split('|') if record.failure_reasons else []
+    return KYCVerificationResponse(
+        verification_id=record.verification_id,
+        processed_at=record.created_at.isoformat(),
+        is_genuine=record.final_status=='APPROVED',
+        final_status=record.final_status,
+        user_local_consent=record.user_local_consent,
+        quality_passed=record.quality_passed,
+        ela_tampered=record.ela_tampered,
+        liveness_passed=record.liveness_passed,
+        liveness_score=record.liveness_score,
+        face_match_passed=record.face_match_passed,
+        face_similarity_score=record.face_similarity_score,
+        masked_aadhaar_number=record.masked_aadhaar_number,
+        claimed_doc_type=record.claimed_doc_type,
+        scanned_doc_type=record.scanned_doc_type,
+        claimed_id_number=record.claimed_id_number,
+        scanned_id_number=record.scanned_id_number,
+        claimed_name=record.claimed_name,
+        fetched_name=record.fetched_name,
+        claimed_dob=record.claimed_dob,
+        fetched_dob=record.fetched_dob,
+        claimed_gender=record.claimed_gender,
+        fetched_gender=record.fetched_gender,
+        claimed_address=record.claimed_address,
+        fetched_address=record.fetched_address,
+        cci_identity_confirmed=record.cci_identity_confirmed,
+        cci_registered_name_match=record.cci_registered_name_match,
+        cci_registered_dob_match=record.cci_registered_dob_match,
+        cci_registry_id_status=record.cci_registry_id_status,
+        failure_reasons=failure_reasons,
+    )

@@ -3,7 +3,8 @@ from typing import Optional,Tuple,Literal
 import numpy as np
 import cv2
 from pathlib import Path
-from urllib import request
+import onnxruntime as ort
+
 
 
 from config.settings import settings
@@ -11,33 +12,55 @@ from config.settings import settings
 
 
 class FaceMatchResult(BaseModel):
+    liveness_passed:Optional[bool]=None
+    liveness_score:Optional[float]=None
     is_matched:Optional[bool]=None
     similarity_score:Optional[float]=None
-    passed_detection_gate:bool
+    passed_detection_gate:Optional[bool]=None
     selfie_face_detected_count:Optional[int]=None
     govt_db_face_detected_count:Optional[int]=None
     confidence_selfie:Optional[float]=None
     confidence_govt_db_image:Optional[float]=None
-    failure_reasons:list[str]=Field(default_factory=list)
+    failure_reasons:Optional[list[str]]=Field(default_factory=list)
 
 
 
 
 class FaceMatcher:
 
-    def __init__(self,yunet_path:Optional[Path]=None,sface_path:Optional[Path]=None,detection_threshold:Optional[float]=None,match_threshold:Optional[float]=None):
+    def __init__(self,
+                 yunet_path:Optional[Path]=None,
+                 sface_path:Optional[Path]=None,
+                 liveness_path:Optional[Path]=None,
+                 detection_threshold:Optional[float]=None,
+                 match_threshold:Optional[float]=None,
+                 liveness_threshold:Optional[float]=None):
         
         face_models_dir=settings.BASEDIR/'models'/'face_detect_models'
+        liveness_models_dir=settings.BASEDIR/'models'/'liveness_models'
         self.yunet_path=yunet_path or (face_models_dir/"face_detection_yunet_2023mar.onnx")
         self.sface_path=sface_path or (face_models_dir/"face_recognition_sface_2021dec.onnx")
+        self.liveness_path=liveness_path or (liveness_models_dir/'2.7_80x80_MiniFASNetV2.onnx')
 
         if not self.yunet_path.exists():
             raise FileNotFoundError(f"YuNet Face detection Model not found at {self.yunet_path}")
+        if not self.liveness_path.exists():
+            raise FileNotFoundError(f"MiniFASNet liveness model not found as {self.liveness_path}")
         if not self.sface_path.exists():
             raise FileNotFoundError(f"SFace face recognition Model not found at {self.sface_path}")
+        
 
         self.detection_threshold=(detection_threshold or getattr(settings,'FACE_DETECTION_THRESHOLD',0.85))
-        self.face_match_threshold=(match_threshold or getattr(settings,'FACE_MATCH_THRESHOLD',0.70))
+        self.face_match_threshold=(match_threshold or getattr(settings,'FACE_MATCH_THRESHOLD',0.45))
+        self.liveness_threshold=(liveness_threshold or getattr(settings,'LIVENESS_THRESHOLD',0.60))
+
+        self.liveness_session=ort.InferenceSession(
+            path_or_bytes=str(self.liveness_path),
+            providers=['CPUExecutionProvider'],
+
+        )
+
+        self.liveness_input_name=self.liveness_session.get_inputs()[0].name
 
         self.face_detector=cv2.FaceDetectorYN.create(
             model=str(self.yunet_path),
@@ -60,6 +83,12 @@ class FaceMatcher:
     def detect_face(self,image:np.ndarray)->Tuple[int,Optional[np.ndarray],float]:
 
         h,w=image.shape[:2]
+        scale=1.0
+        if max(h,w)>640:
+            scale=640.0/max(h,w)
+            h=int(h*scale)
+            w=int(w*scale)
+            image=cv2.resize(image,(w,h))
         self.face_detector.setInputSize((w,h))
 
         _,faces=self.face_detector.detect(image)
@@ -68,71 +97,141 @@ class FaceMatcher:
             return 0,None,0.0
 
         faces=sorted(faces,key=lambda x:x[14],reverse=True)
-        best_face=faces[0]
+        best_face=faces[0].copy()
+        if scale!=1.0:
+            best_face[:14]=best_face[:14]/scale
         best_face_confidence=float(best_face[14])
 
         return len(faces),best_face,best_face_confidence
 
-        
-    
     
     def verify_face(self,selfie_image:np.ndarray,govt_image:np.ndarray,threshold_override:Optional[float]=None)->FaceMatchResult:
 
         failure_reasons=[]
         active_threshold=threshold_override or self.face_match_threshold
+        
+        is_matched=False
+        passed_detection_gate=False
+        liveness_passed=False
+        selfie_face_detected_count=0
+        govt_db_face_detected_count=0
 
         if selfie_image is None or selfie_image.size==0:
             failure_reasons.append(f"Invalid or empty selfie image provided.")
             return FaceMatchResult(
-                is_matched=False,
-                similarity_score=0.0,
-                passed_detection_gate=False,
-                selfie_face_detected_count=0,
-                govt_db_face_detected_count=0,
+                liveness_passed=liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
                 failure_reasons=failure_reasons
             )
         if govt_image is None or govt_image.size==0:
             failure_reasons.append(f"Invalid or empty government reference image provided.")
             return FaceMatchResult(
-                is_matched=False,
-                similarity_score=0.0,
-                passed_detection_gate=False,
-                selfie_face_detected_count=0,
-                govt_db_face_detected_count=0,
+                liveness_passed=liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
                 failure_reasons=failure_reasons
             )
 
-        selfie_face_count,selfie_face,selfie_confidence=self.detect_face(selfie_image)
-        govt_face_count,govt_face,govt_confidence=self.detect_face(govt_image)
+        selfie_face_detected_count,selfie_face,selfie_confidence=self.detect_face(selfie_image)
+        govt_db_face_detected_count,govt_face,govt_confidence=self.detect_face(govt_image)
 
-        passed_gate=True
-
-        if selfie_face_count==0:
+        if selfie_face_detected_count==0:
             failure_reasons.append('[NO FACE] detected in live Selfie')
-            passed_gate=False
-        elif selfie_face_count>1:
-            failure_reasons.append(f"[MULTIPLE FACES] {selfie_face_count} detected in live selfie")
-            passed_gate=False
 
-        if govt_face_count==0:
-            failure_reasons.append('[NO FACE] detected in government reference record photo.')
-            passed_gate=False
-        elif govt_face_count>1:
-            failure_reasons.append(f"[MULTIPLE FACES] {govt_face_count} detected in live selfie")
-            passed_gate=False
+        elif selfie_face_detected_count>1:
+            failure_reasons.append(f"[MULTIPLE FACES] {selfie_face_detected_count} detected in live selfie")
 
-        if not passed_gate:
+        if govt_db_face_detected_count==0:
+            failure_reasons.append('[NO FACE] detected in government reference record Image.')
+
+        elif govt_db_face_detected_count>1:
+            failure_reasons.append(f"[MULTIPLE FACES] {govt_db_face_detected_count} detected in Govt registered Image")
+
+        passed_detection_gate=(selfie_face_detected_count==1) and (govt_db_face_detected_count==1)
+
+        if not passed_detection_gate:
             return FaceMatchResult(
-                is_matched=False,
-                similarity_score=0.0,
-                passed_detection_gate=False,
-                selfie_face_detected_count=selfie_face_count,
-                govt_db_face_detected_count=govt_face_count,
-                confidence_selfie=selfie_confidence,
-                confidence_govt_db_image=govt_confidence,
+                liveness_passed=liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
                 failure_reasons=failure_reasons
             )
+        src_h,src_w=selfie_image.shape[:2]
+        x,y,box_w,box_h=[float(v) for v in selfie_face[:4]]
+        
+        if box_w<=0 or box_h<=0:
+            failure_reasons.append(f"detected face is corrupted")
+        
+            return FaceMatchResult(
+                liveness_passed=liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
+                failure_reasons=failure_reasons
+            )
+        # since the Bbox around the bestface is just that much that it only 
+        # holds the face,we expanding the dims of that bbox by making sure 
+        # that it does not get out of the dimensions of the selfie image 
+        # by clamping to crop larger area from the selfie image to get better context
+        
+        
+        scale=min((src_h-1)/box_h,(src_w-1)/box_w,2.7)
 
+        new_h=box_h*scale
+        new_w=box_w*scale
+
+        x_center=x+box_w/2.0
+        y_center=y+box_h/2.0
+        x1=max(0,int(x_center-new_w/2.0))
+        x2=min(src_w,int(x_center+new_w/2.0))
+        y1=max(0,int(y_center-new_h/2.0))
+        y2=min(src_h,int(y_center+new_h/2.0))
+
+        crop=selfie_image[y1:y2,x1:x2]
+        
+        if crop.size==0:
+            failure_reasons.append(f"Unable to crop selfie face region for liveness verification")
+            return FaceMatchResult(
+                liveness_passed=liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
+                failure_reasons=failure_reasons
+            )
+        
+        resized_crop=cv2.resize(crop,(80,80))
+        transposed=resized_crop.transpose(2,0,1) #to move the color channels at front as onnx models are pytorch models
+        float_32_converted=transposed.astype(np.float32) # since onnx requires 32-bit floats
+        expanded=np.expand_dims(float_32_converted,axis=0)  # to add batch dims of 1
+
+        mini_fasnet_logits_res=self.liveness_session.run(None,{self.liveness_input_name:expanded})[0][0]
+        exp_logits=np.exp(mini_fasnet_logits_res-np.max(mini_fasnet_logits_res))
+        probs=exp_logits/np.sum(exp_logits)
+        liveness_score=round(float(probs[1]),4)
+        
+        liveness_passed=liveness_score>=self.liveness_threshold
+        
+        if not liveness_passed:
+            failure_reasons.append(f"selfie image is not Live and seems to be a Spoof")
+            return FaceMatchResult(
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
+                failure_reasons=failure_reasons
+            )
+        
         aligned_selfie=self.face_recognizer.alignCrop(selfie_image,selfie_face)
         selfie_embed=self.face_recognizer.feature(aligned_selfie)
 
@@ -145,17 +244,21 @@ class FaceMatcher:
         cosine_score=round(max(-1.0,min(1.0,cosine_score)),4)
 
         is_matched=cosine_score>=active_threshold
+        
         if not is_matched:
             failure_reasons.append(
                 f"Biometric mismatch: similarity score ({cosine_score:.2f}) "
                 f"is below threshold ({active_threshold:.2f})."
             )
+        
         return FaceMatchResult(
+            liveness_passed=liveness_passed,
+            liveness_score=liveness_score,
             is_matched=is_matched,
             similarity_score=cosine_score,
-            passed_detection_gate=passed_gate,
-            selfie_face_detected_count=selfie_face_count,
-            govt_db_face_detected_count=govt_face_count,
+            passed_detection_gate=passed_detection_gate,
+            selfie_face_detected_count=selfie_face_detected_count,
+            govt_db_face_detected_count=govt_db_face_detected_count,
             confidence_selfie=selfie_confidence,
             confidence_govt_db_image=govt_confidence,
             failure_reasons=failure_reasons

@@ -130,7 +130,7 @@ class MockKYCProvider(KYCProviderInterface):
         return IdentiyConfirmationResult(
                 is_valid=is_valid,
                 doc_type=record_data.get('doc_type'),
-                id_number=record_data.get('id_number'),
+                id_number=clean_id,
                 registered_name_match=name_match,
                 registered_dob_match=dob_match,
                 status=status

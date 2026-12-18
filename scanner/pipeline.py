@@ -32,24 +32,29 @@ class KYCVerificationResponse(BaseModel):
     final_status:str
     is_genuine:bool
     user_local_consent:str
-    aadhaar_consent_id:Optional[str]
     quality_passed:bool
     ela_tampered:bool
-    face_match_passed:bool
-    face_similarity_score:float
+    liveness_passed:Optional[bool]=None
+    liveness_score:Optional[float]=None
+    face_match_passed:Optional[bool]=None
+    face_similarity_score:Optional[float]=None
     masked_aadhaar_number:Optional[str]
     claimed_doc_type:str
-    scanned_doc_type:Optional[str]
+    scanned_doc_type:Optional[str]=None
     claimed_id_number:str
-    scanned_id_number:Optional[str]
+    scanned_id_number:Optional[str]=None
     claimed_name:str
-    fetched_name:Optional[str]
+    fetched_name:Optional[str]=None
     claimed_address:str
-    fetched_address:Optional[str]
+    fetched_address:Optional[str]=None
     claimed_dob:date
-    fetched_dob:Optional[date]
+    fetched_dob:Optional[date]=None
     claimed_gender:str
-    fetched_gender:Optional[str]
+    fetched_gender:Optional[str]=None
+    cci_identity_confirmed:Optional[bool]=None
+    cci_registered_name_match:Optional[bool]=None
+    cci_registered_dob_match:Optional[bool]=None
+    cci_registry_id_status:Optional[str]=None
     failure_reasons:list[str]=Field(default_factory=list)
     processed_at:str
 
@@ -134,29 +139,35 @@ class KYCPipeLine:
 
 
     def _save_audit_log(self,
+                        db:Optional[Session],
                         verification_id:str,
-                        user_local_consent:str,
-                        aadhaar_consent_id:Optional[str],
-                        quality_passed:bool,
-                        ela_tampered:bool,
-                        face_match_passed:bool,
-                        face_similarity_score:float,
-                        masked_aadhaar_number:Optional[str],
-                        claimed_doc_type:str,
-                        scanned_doc_type:Optional[str],
-                        claimed_id_number:str,
-                        scanned_id_number:Optional[str],
-                        claimed_name:str,
-                        fetched_name:Optional[str],
-                        claimed_address:str,
-                        fetched_address:Optional[str],
-                        claimed_dob:date,
-                        fetched_dob:Optional[date],
-                        claimed_gender:str,
-                        fetched_gender:Optional[str],
                         final_status:str,
-                        failure_reasons:list[str],
-                        db:Optional[Session]
+                        user_local_consent:str,
+                        claimed_doc_type:str,
+                        claimed_id_number:str,
+                        claimed_name:str,
+                        claimed_address:str,
+                        claimed_dob:date,
+                        claimed_gender:str,
+                        scanned_doc_type:Optional[str]=None,
+                        scanned_id_number:Optional[str]=None,
+                        fetched_name:Optional[str]=None,
+                        fetched_dob:Optional[date]=None,
+                        fetched_gender:Optional[str]=None,
+                        fetched_address:Optional[str]=None,
+                        cci_identity_confirmed:Optional[bool]=None,
+                        cci_registered_name_match:Optional[bool]=None,
+                        cci_registered_dob_match:Optional[bool]=None,
+                        cci_registry_id_status:Optional[str]=None,
+                        aadhaar_consent_id:Optional[str]=None,
+                        quality_passed:Optional[bool]=None,
+                        ela_tampered:Optional[bool]=None,
+                        liveness_passed:Optional[bool]=None,
+                        liveness_score:Optional[float]=None,
+                        face_match_passed:Optional[bool]=None,
+                        face_similarity_score:Optional[float]=None,
+                        masked_aadhaar_number:Optional[str]=None,
+                        failure_reasons:Optional[list[str]]=None
                         )->None:
         if db is None:
             return
@@ -167,6 +178,8 @@ class KYCPipeLine:
                         aadhaar_consent_id=aadhaar_consent_id,
                         quality_passed=quality_passed,
                         ela_tampered=ela_tampered,
+                        liveness_passed=liveness_passed,
+                        liveness_score=liveness_score,
                         face_match_passed=face_match_passed,
                         face_similarity_score=face_similarity_score,
                         masked_aadhaar_number=masked_aadhaar_number,
@@ -182,6 +195,10 @@ class KYCPipeLine:
                         fetched_dob=fetched_dob,
                         claimed_gender=claimed_gender,
                         fetched_gender=fetched_gender,
+                        cci_identity_confirmed=cci_identity_confirmed,
+                        cci_registered_name_match=cci_registered_name_match,
+                        cci_registered_dob_match=cci_registered_dob_match,
+                        cci_registry_id_status=cci_registry_id_status,
                         final_status=final_status,
                         failure_reasons=" | ".join(failure_reasons) if failure_reasons else None
                     )
@@ -194,38 +211,49 @@ class KYCPipeLine:
             print(f"[KYCPipeline] Warning: Failed to persist audit log to DB: {e}")
 
     def _build_response(self,
+                        db:Optional[Session],
                         verification_id:str,
-                        user_local_consent:str,
-                        aadhaar_consent_id:Optional[str],
-                        quality_passed:bool,
-                        ela_tampered:bool,
-                        face_match_passed:bool,
-                        face_similarity_score:float,
-                        masked_aadhaar_number:Optional[str],
-                        claimed_doc_type:str,
-                        scanned_doc_type:Optional[str],
-                        claimed_id_number:str,
-                        scanned_id_number:Optional[str],
-                        claimed_name:str,
-                        fetched_name:Optional[str],
-                        claimed_address:str,
-                        fetched_address:Optional[str],
-                        claimed_dob:date,
-                        fetched_dob:Optional[date],
-                        claimed_gender:str,
-                        fetched_gender:Optional[str],
                         final_status:str,
-                        failure_reasons:list[str],
-                        db:Optional[Session])->KYCVerificationResponse:
-        is_genuine=(len(failure_reasons)==0 and quality_passed 
-                    and not ela_tampered and  face_match_passed)
+                        user_local_consent:str,
+                        claimed_doc_type:str,
+                        claimed_id_number:str,
+                        claimed_name:str,
+                        claimed_address:str,
+                        claimed_dob:date,
+                        claimed_gender:str,
+                        scanned_doc_type:Optional[str]=None,
+                        scanned_id_number:Optional[str]=None,
+                        fetched_name:Optional[str]=None,
+                        fetched_dob:Optional[date]=None,
+                        fetched_gender:Optional[str]=None,
+                        fetched_address:Optional[str]=None,
+                        cci_identity_confirmed:Optional[bool]=None,
+                        cci_registered_name_match:Optional[bool]=None,
+                        cci_registered_dob_match:Optional[bool]=None,
+                        cci_registry_id_status:Optional[str]=None,
+                        aadhaar_consent_id:Optional[str]=None,
+                        quality_passed:Optional[bool]=None,
+                        ela_tampered:Optional[bool]=None,
+                        liveness_passed:Optional[bool]=None,
+                        liveness_score:Optional[float]=None,
+                        face_match_passed:Optional[bool]=None,
+                        face_similarity_score:Optional[float]=None,
+                        masked_aadhaar_number:Optional[str]=None,
+                        failure_reasons:Optional[list[str]]=None)->KYCVerificationResponse:
+        
+        is_genuine=bool(len(failure_reasons or [])==0 and quality_passed 
+                    and not ela_tampered and liveness_passed and face_match_passed)
         final_status="APPROVED" if is_genuine else 'REJECTED'
+
         self._save_audit_log(
+                        failure_reasons=failure_reasons or [],
                         verification_id=verification_id,
                         user_local_consent=user_local_consent,
                         aadhaar_consent_id=aadhaar_consent_id,
                         quality_passed=quality_passed,
                         ela_tampered=ela_tampered,
+                        liveness_passed=liveness_passed,
+                        liveness_score=liveness_score,
                         face_match_passed=face_match_passed,
                         face_similarity_score=face_similarity_score,
                         masked_aadhaar_number=masked_aadhaar_number,
@@ -241,16 +269,21 @@ class KYCPipeLine:
                         fetched_dob=fetched_dob,
                         claimed_gender=claimed_gender,
                         fetched_gender=fetched_gender,
+                        cci_identity_confirmed=cci_identity_confirmed,
+                        cci_registered_name_match=cci_registered_name_match,
+                        cci_registered_dob_match=cci_registered_dob_match,
+                        cci_registry_id_status=cci_registry_id_status,
                         final_status=final_status,
-                        failure_reasons=failure_reasons,
                         db=db)
         return KYCVerificationResponse(
+            failure_reasons=failure_reasons,
             is_genuine=is_genuine,
             verification_id=verification_id,
             user_local_consent=user_local_consent,
-            aadhaar_consent_id=aadhaar_consent_id,
             quality_passed=quality_passed,
             ela_tampered=ela_tampered,
+            liveness_passed=liveness_passed,
+            liveness_score=liveness_score,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -266,8 +299,11 @@ class KYCPipeLine:
             fetched_dob=fetched_dob,
             claimed_gender=claimed_gender,
             fetched_gender=fetched_gender,
+            cci_identity_confirmed=cci_identity_confirmed,
+            cci_registered_name_match=cci_registered_name_match,
+            cci_registered_dob_match=cci_registered_dob_match,
+            cci_registry_id_status=cci_registry_id_status,
             final_status=final_status,
-            failure_reasons=failure_reasons,
             processed_at=datetime.now(timezone.utc).isoformat(),
         )
     async def verify(self,
@@ -295,8 +331,14 @@ class KYCPipeLine:
         fetched_address=None
         quality_passed=False
         ela_tampered=False
+        liveness_passed=False
+        liveness_score=0.0
         face_match_passed=False
         face_similarity_score=0.0
+        cci_identity_confirmed=None
+        cci_registered_name_match=None
+        cci_registered_dob_match=None
+        cci_registry_id_status=None
         final_status='REJECTED'
         
         failure_reasons=[]
@@ -322,11 +364,14 @@ class KYCPipeLine:
             failure_reasons.append(f"User REJECTED local consent ")
         if len(failure_reasons)>0:
             return self._build_response(
+            failure_reasons=failure_reasons or [],
             verification_id=verification_id,
             user_local_consent=user_local_consent,
             aadhaar_consent_id=aadhaar_consent_id,
             quality_passed=quality_passed,
             ela_tampered=ela_tampered,
+            liveness_passed=liveness_passed,
+            liveness_score=liveness_score,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -342,8 +387,11 @@ class KYCPipeLine:
             fetched_dob=fetched_dob,
             claimed_gender=claimed_gender,
             fetched_gender=fetched_gender,
+            cci_identity_confirmed=cci_identity_confirmed,
+            cci_registered_name_match=cci_registered_name_match,
+            cci_registered_dob_match=cci_registered_dob_match,
+            cci_registry_id_status=cci_registry_id_status,
             final_status=final_status,
-            failure_reasons=failure_reasons,
             db=db
             )
         
@@ -364,11 +412,14 @@ class KYCPipeLine:
         
         if len(failure_reasons)>0:
             return self._build_response(
+                failure_reasons=failure_reasons,
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -384,8 +435,11 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
 
@@ -397,11 +451,14 @@ class KYCPipeLine:
 
         if len(failure_reasons)>0:
             return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -417,8 +474,11 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
 
@@ -434,11 +494,14 @@ class KYCPipeLine:
 
         if len(failure_reasons)>0:
             return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -454,8 +517,11 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
 
@@ -470,11 +536,14 @@ class KYCPipeLine:
 
         if len(failure_reasons)>0:
             return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -490,16 +559,26 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
         citizen_confirmation_res=await self.kyc_provider.confirm_citizen_identity(claimed_doc_type,claimed_id_number,claimed_name,claimed_dob)
         if not citizen_confirmation_res.is_valid:
             for f in citizen_confirmation_res.failure_reason:
                 failure_reasons.append(f)
+
+        cci_identity_confirmed=citizen_confirmation_res.is_valid
+        cci_registered_name_match=citizen_confirmation_res.registered_name_match
+        cci_registered_dob_match=citizen_confirmation_res.registered_dob_match
+        cci_registry_id_status=citizen_confirmation_res.status
+        
         if len(failure_reasons)>0:
             return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
@@ -520,8 +599,11 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
         
@@ -539,11 +621,14 @@ class KYCPipeLine:
         if not citizen_record.is_found:
             failure_reasons.append(citizen_record.failure_reason or f"Records not Found!")
             return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -559,8 +644,11 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
         
@@ -578,11 +666,14 @@ class KYCPipeLine:
                 failure_reasons.append(f)
             if len(failure_reasons)>0:
                 return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -598,8 +689,11 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
                 db=db
             )
         if claimed_doc_type.lower()=='aadhaar':
@@ -607,11 +701,14 @@ class KYCPipeLine:
                failure_reasons.append(f"Claimed Aadhaar number does not match with Aadhaar number in registry")
         if len(failure_reasons)>0:
             return self._build_response(
+            failure_reasons=failure_reasons or [],
             verification_id=verification_id,
             user_local_consent=user_local_consent,
             aadhaar_consent_id=aadhaar_consent_id,
             quality_passed=quality_passed,
             ela_tampered=ela_tampered,
+            liveness_passed=liveness_passed,
+            liveness_score=liveness_score,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -627,8 +724,11 @@ class KYCPipeLine:
             fetched_dob=fetched_dob,
             claimed_gender=claimed_gender,
             fetched_gender=fetched_gender,
+            cci_identity_confirmed=cci_identity_confirmed,
+            cci_registered_name_match=cci_registered_name_match,
+            cci_registered_dob_match=cci_registered_dob_match,
+            cci_registry_id_status=cci_registry_id_status,
             final_status=final_status,
-            failure_reasons=failure_reasons,
             db=db
             )
                 
@@ -637,11 +737,14 @@ class KYCPipeLine:
             failure_reasons.append(f"Invalid Selfie Image!")
         if len(failure_reasons)>0:
             return self._build_response(
+            failure_reasons=failure_reasons or [],
             verification_id=verification_id,
             user_local_consent=user_local_consent,
             aadhaar_consent_id=aadhaar_consent_id,
             quality_passed=quality_passed,
             ela_tampered=ela_tampered,
+            liveness_passed=liveness_passed,
+            liveness_score=liveness_score,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -657,26 +760,30 @@ class KYCPipeLine:
             fetched_dob=fetched_dob,
             claimed_gender=claimed_gender,
             fetched_gender=fetched_gender,
+            cci_identity_confirmed=cci_identity_confirmed,
+            cci_registered_name_match=cci_registered_name_match,
+            cci_registered_dob_match=cci_registered_dob_match,
+            cci_registry_id_status=cci_registry_id_status,
             final_status=final_status,
-            failure_reasons=failure_reasons,
             db=db
             )
         
         face_match_result=self.face_matcher.verify_face(selfie_image,citizen_record.face_image)
-        face_similarity_score=face_match_result.similarity_score
-        if not face_match_result.is_matched:
+        liveness_passed=face_match_result.liveness_passed
+        liveness_score=face_match_result.liveness_score
+        if not liveness_passed:
             for reason in face_match_result.failure_reasons:
                 failure_reasons.append(reason)
-        else:
-            face_match_passed=face_match_result.is_matched
-            
         if len(failure_reasons)>0:
             return self._build_response(
+                failure_reasons=failure_reasons or [],
                 verification_id=verification_id,
                 user_local_consent=user_local_consent,
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -692,16 +799,61 @@ class KYCPipeLine:
                 fetched_dob=fetched_dob,
                 claimed_gender=claimed_gender,
                 fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
                 final_status=final_status,
-                failure_reasons=failure_reasons,
+                db=db
+            )
+        
+        face_match_passed=face_match_result.is_matched
+        face_similarity_score=face_match_result.similarity_score
+        if not face_match_passed:
+            for reason in face_match_result.failure_reasons:
+                failure_reasons.append(reason)
+            
+        if len(failure_reasons)>0:
+            return self._build_response(
+                failure_reasons=failure_reasons or [],
+                verification_id=verification_id,
+                user_local_consent=user_local_consent,
+                aadhaar_consent_id=aadhaar_consent_id,
+                quality_passed=quality_passed,
+                ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
+                face_match_passed=face_match_passed,
+                face_similarity_score=face_similarity_score,
+                masked_aadhaar_number=masked_aadhaar_number,
+                claimed_doc_type=claimed_doc_type,
+                scanned_doc_type=scanned_doc_type,
+                claimed_id_number=claimed_id_number,
+                scanned_id_number=scanned_id_number,
+                claimed_name=claimed_name,
+                fetched_name=fetched_name,
+                claimed_address=claimed_address,
+                fetched_address=fetched_address,
+                claimed_dob=claimed_dob,
+                fetched_dob=fetched_dob,
+                claimed_gender=claimed_gender,
+                fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
+                final_status=final_status,
                 db=db
             )
         return self._build_response(
+            failure_reasons=failure_reasons or [],
             verification_id=verification_id,
             user_local_consent=user_local_consent,
             aadhaar_consent_id=aadhaar_consent_id,
             quality_passed=quality_passed,
             ela_tampered=ela_tampered,
+            liveness_passed=liveness_passed,
+            liveness_score=liveness_score,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -717,7 +869,10 @@ class KYCPipeLine:
             fetched_dob=fetched_dob,
             claimed_gender=claimed_gender,
             fetched_gender=fetched_gender,
+            cci_identity_confirmed=cci_identity_confirmed,
+            cci_registered_name_match=cci_registered_name_match,
+            cci_registered_dob_match=cci_registered_dob_match,
+            cci_registry_id_status=cci_registry_id_status,
             final_status=final_status,
-            failure_reasons=failure_reasons,
             db=db
         )
