@@ -14,8 +14,8 @@ class AppSettings(BaseSettings):
     #Format & Resolution Gate
     MAX_FILE_SIZE_BYTES:int=5*1024*1024
     ALLOWED_EXTENSIONS:tuple[str,...]=('.jpg','.jpeg','.png')
-    MIN_DIM_PX:int=250
-    MAX_DIM_PX:int=400
+    SHORT_PX_DIM:int=250
+    LONG_PX_DIM:int=400
 
     #Quality & Classifier
     OCR_MAX_WIDTH_PX:int=1024

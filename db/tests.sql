@@ -5,3 +5,5 @@ drop table kyc_verification_logs;
 truncate table kyc_verification_logs;
 
 select * from kyc_verification_logs;
+
+create DATABASE kyc_verification_logs_test;

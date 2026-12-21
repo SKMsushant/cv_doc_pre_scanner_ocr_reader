@@ -8,6 +8,7 @@ import time
 from datetime import datetime,date,timezone
 from typing import Literal,Optional
 import asyncio
+from fastapi.responses import FileResponse
 
 
 from scanner.pipeline import KYCPipeLine
@@ -74,6 +75,11 @@ def check_health(db:Session=Depends(get_db)):
         kyc_mode=getattr(settings,'KYC_MODE','mock')
     )
 
+@app.get("/",include_in_schema=False)
+async def serve_ui():
+    return FileResponse(settings.BASEDIR/'static'/'index.html')
+
+
 @app.post("/api/v1/kyc/consent/initiate",response_model=GetConsentResult,tags=['user'])
 async def get_user_digilocker_consent(user_local_consent:Literal['allow','reject']=Form(...,description="Allow/Reject"))->GetConsentResult:
 
@@ -102,6 +108,7 @@ async def verify_user(
     aadhaar_consent_id:str=Form(...,description='Your Consent_id/Session_id after giving Consent on Digilocker'),
     user_doc_file:UploadFile=File(...,description="Scanned/photographed ID document (.jpg, .jpeg, .png)"),
     user_selfie:UploadFile=File(...,description="Live Selfie Photo (.jpg, .jpeg, .png)"),
+    user_selfie_challenge:UploadFile = File(...,description='Turn Head Right/Left and Take Live Selfie'),
     claimed_doc_type:Literal['pancard','aadhaar']=Form(...,description="Your primary Claimed doc_type"),
     claimed_id_number:str=Form(...,min_length=5,max_length=14,description='ID number of Claimed Document'),
     claimed_name:str=Form(...,min_length=3,max_length=100,description="Your Name"),
@@ -111,6 +118,8 @@ async def verify_user(
     claimed_address:str=Form(...,min_length=10,max_length=300,description='Your address'),
     db:Session=Depends(get_db)
 ):
+
+    
     pipeline:KYCPipeLine=getattr(app.state,'pipeline',None)
     if pipeline is None:
         raise HTTPException(
@@ -119,6 +128,7 @@ async def verify_user(
         )
     doc_bytes=await user_doc_file.read()
     selfie_bytes=await user_selfie.read()
+    challenge_bytes=await user_selfie_challenge.read()
 
     if not doc_bytes:
         raise HTTPException(
@@ -129,8 +139,13 @@ async def verify_user(
     if not selfie_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail='Uploaded Selfie is Empty'
+            detail='Uploaded Selfie Image is Empty'
         )
+    if not challenge_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Uploaded Left/Right Selfie Image is Empty'
+        ) 
 
     doc_filename=user_doc_file.filename or 'primary_document.jpg'
 
@@ -141,6 +156,7 @@ async def verify_user(
                     aadhaar_consent_id=aadhaar_consent_id,
                     doc_bytes=doc_bytes,
                     selfie_bytes=selfie_bytes,
+                    selfie_challenge_bytes=challenge_bytes,
                     claimed_doc_type=claimed_doc_type,
                     claimed_id_number=claimed_id_number,
                     claimed_name=claimed_name,
@@ -178,6 +194,9 @@ def get_verification_status(verification_id:str,db:Session=Depends(get_db)):
         ela_tampered=record.ela_tampered,
         liveness_passed=record.liveness_passed,
         liveness_score=record.liveness_score,
+        active_liveness_passed=record.active_liveness_passed,
+        frame_continuity_score=record.frame_continuity_score,
+        head_yaw_delta=record.head_yaw_delta,
         face_match_passed=record.face_match_passed,
         face_similarity_score=record.face_similarity_score,
         masked_aadhaar_number=record.masked_aadhaar_number,

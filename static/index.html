@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KYC & Biometric Verification</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --success: #059669;
+      --success-bg: #ecfdf5;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+
+    .container { max-width: 720px; margin: 0 auto; }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-weight: 700; font-size: 16px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 12px; font-weight: 600; padding: 5px 10px;
+      border-radius: 999px; border: 1px solid var(--border); background: #fff;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--success); }
+    .dot.bad { background: var(--danger); }
+
+    /* Main Card */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+    }
+
+    /* Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .step-tab {
+      padding: 14px 10px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+    }
+    .step-tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: #fff;
+    }
+    .step-tab.done { color: var(--success); }
+    .step-num {
+      display: inline-grid; place-items: center;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #e2e8f0; color: var(--text); font-size: 11px; margin-right: 4px;
+    }
+    .step-tab.active .step-num { background: var(--primary); color: #fff; }
+    .step-tab.done .step-num { background: var(--success); color: #fff; }
+
+    .panel { padding: 28px; display: none; }
+    .panel.active { display: block; }
+    .panel h2 { font-size: 19px; margin-bottom: 6px; }
+    .panel-sub { font-size: 14px; color: var(--muted); margin-bottom: 20px; }
+
+    /* Form Controls */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px;
+    }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 14px; font-family: inherit;
+      background: #fff; color: var(--text);
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: 2px solid rgba(79, 70, 229, 0.25); border-color: var(--primary);
+    }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 18px; border-radius: 9px; font-size: 14px; font-weight: 600;
+      border: 1px solid transparent; cursor: pointer; text-decoration: none;
+      transition: background 0.15s ease;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { background: #f8fafc; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+
+    /* Alert boxes */
+    .alert {
+      padding: 12px 14px; border-radius: 10px; font-size: 13px; margin: 14px 0;
+      border: 1px solid transparent;
+    }
+    .alert-info { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+    .alert-ok { background: var(--success-bg); border-color: #a7f3d0; color: #065f46; }
+    .alert-err { background: var(--danger-bg); border-color: #fecaca; color: #991b1b; }
+    .alert-warn { background: var(--warn-bg); border-color: #fde68a; color: #92400e; }
+
+    /* Doc Dropzone */
+    .upload-box {
+      border: 2px dashed #cbd5e1; border-radius: 12px; padding: 18px;
+      text-align: center; background: #f8fafc; cursor: pointer;
+    }
+    .upload-box:hover { border-color: var(--primary); }
+    .preview-img {
+      max-height: 150px; border-radius: 8px; margin-top: 10px;
+      border: 1px solid var(--border); display: none;
+    }
+
+    /* Webcam Stage */
+    .cam-stage {
+      position: relative;
+      width: 100%; max-width: 440px; margin: 0 auto 14px;
+      border-radius: 16px; overflow: hidden; background: #0f172a;
+      aspect-ratio: 4 / 3;
+    }
+    .cam-stage video {
+      width: 100%; height: 100%; object-fit: cover;
+      transform: scaleX(-1); /* mirror front camera naturally */
+    }
+    .face-oval {
+      position: absolute; inset: 0; pointer-events: none;
+      display: grid; place-items: center;
+    }
+    .face-oval-ring {
+      width: 190px; height: 245px;
+      border: 3px dashed rgba(255, 255, 255, 0.85);
+      border-radius: 50%;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.38);
+      transition: border-color 0.25s ease;
+    }
+    .face-oval-ring.capturing { border-color: #34d399; border-style: solid; }
+    .cam-prompt {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.84); color: #fff;
+      font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px;
+      white-space: nowrap;
+    }
+    .thumbs {
+      display: flex; justify-content: center; gap: 12px; margin-top: 12px;
+    }
+    .thumb-box { text-align: center; font-size: 11px; color: var(--muted); }
+    .thumb-box img {
+      width: 110px; height: 84px; object-fit: cover;
+      border-radius: 8px; border: 1px solid var(--border); display: block; margin-bottom: 4px;
+    }
+
+    /* Verdict */
+    .verdict-banner {
+      padding: 18px; border-radius: 12px; display: flex;
+      justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .verdict-banner.approved { background: var(--success-bg); border: 1px solid #a7f3d0; }
+    .verdict-banner.rejected { background: var(--danger-bg); border: 1px solid #fecaca; }
+    .verdict-title { font-size: 20px; font-weight: 800; }
+    .approved .verdict-title { color: var(--success); }
+    .rejected .verdict-title { color: var(--danger); }
+
+    .gates-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px; margin-bottom: 18px;
+    }
+    .gate-card {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      background: #f8fafc;
+    }
+    .gate-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .gate-val { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .val-ok { color: var(--success); }
+    .val-bad { color: var(--danger); }
+
+    table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    table.cmp th, table.cmp td {
+      text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border);
+    }
+    table.cmp th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+
+    /* Lookup modal bar */
+    .lookup-bar {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; margin-bottom: 16px; display: none; gap: 8px; align-items: center;
+    }
+    .lookup-bar.open { display: flex; }
+    .lookup-bar input {
+      flex: 1; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px;
+    }
+
+    @media (max-width: 600px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .stepper { font-size: 11px; }
+      .panel { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-icon">K</div>
+        <div>
+          <h1>Fintech KYC Verification</h1>
+          <p>Automated Document Forensics, Registry & Live Biometrics</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill" id="healthPill"><span class="dot" id="healthDot"></span><span id="healthText">Checking API...</span></span>
+        <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px;" id="toggleLookupBtn">Status Lookup</button>
+      </div>
+    </div>
+
+    <div class="lookup-bar" id="lookupBar">
+      <input type="text" id="lookupIdInput" placeholder="Enter verification_id (UUID) to inspect audit record..." />
+      <button class="btn btn-primary" style="padding: 9px 14px; font-size: 13px;" id="lookupBtn">Fetch</button>
+    </div>
+
+    <div class="card">
+      <div class="stepper">
+        <div class="step-tab active" data-step="1"><span class="step-num">1</span>Consent</div>
+        <div class="step-tab" data-step="2"><span class="step-num">2</span>Details & ID</div>
+        <div class="step-tab" data-step="3"><span class="step-num">3</span>Live Selfie</div>
+        <div class="step-tab" data-step="4"><span class="step-num">4</span>Verdict</div>
+      </div>
+
+      <!-- STEP 1: CONSENT -->
+      <section class="panel active" id="step1">
+        <h2>1. DigiLocker & KYC Consent</h2>
+        <p class="panel-sub">Authorize retrieval of your official Aadhaar record from DigiLocker and consent to biometric verification.</p>
+
+        <div class="alert alert-info">
+          Your ID photograph, extracted fields, and live selfie are checked purely for identity verification and audit logging.
+        </div>
+
+        <label style="display:flex; align-items:flex-start; gap:10px; font-size:14px; margin:16px 0; cursor:pointer;">
+          <input type="checkbox" id="consentCheckbox" style="margin-top:4px; width:16px; height:16px;" />
+          <span>I explicitly consent (<strong>allow</strong>) to verify my PAN/Aadhaar details and match my live selfie against the official registry.</span>
+        </label>
+
+        <div id="consentFeedback"></div>
+
+        <div id="liveAuthBox" style="display:none;" class="alert alert-warn">
+          <div style="margin-bottom:8px;"><strong>DigiLocker Action Required:</strong> Open DigiLocker, log in with OTP, and click Allow before continuing.</div>
+          <a id="authUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="padding:8px 14px; font-size:13px;">Open DigiLocker Consent Page ↗</a>
+        </div>
+
+        <div class="btn-row">
+          <span></span>
+          <div style="display:flex; gap:10px;">
+            <button class="btn btn-primary" id="initiateConsentBtn">Initiate Consent</button>
+            <button class="btn btn-success" id="toStep2Btn" style="display:none;">Continue to Details →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: CLAIMED DETAILS & ID UPLOAD -->
+      <section class="panel" id="step2">
+        <h2>2. Identity Details & Document Upload</h2>
+        <p class="panel-sub">Enter details exactly as printed on your official government ID.</p>
+
+        <div id="step2Error"></div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="claimedDocType">Document Type</label>
+            <select id="claimedDocType">
+              <option value="pancard">PAN Card (pancard)</option>
+              <option value="aadhaar">Aadhaar Card (aadhaar)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="claimedIdNumber">Document ID Number</label>
+            <input type="text" id="claimedIdNumber" placeholder="ABCDE1234F or 12-digit Aadhaar" maxlength="14" />
+          </div>
+        </div>
+
+        <div class="field" id="mockAadhaarGroup">
+          <label for="aadhaarNumber">Linked Aadhaar Number <span style="color:var(--muted); font-weight:400;">(Optional — only needed for Mock PAN testing)</span></label>
+          <input type="text" id="aadhaarNumber" placeholder="12-digit Aadhaar (leave blank for Live mode)" maxlength="14" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="claimedName">Full Name</label>
+            <input type="text" id="claimedName" placeholder="As printed on ID" />
+          </div>
+          <div class="field">
+            <label for="claimedDob">Date of Birth</label>
+            <input type="text" id="claimedDob" placeholder="DD/MM/YYYY" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="claimedGender">Gender</label>
+            <select id="claimedGender">
+              <option value="M">Male (M)</option>
+              <option value="F">Female (F)</option>
+              <option value="O">Other (O)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="claimedAddress">Residential Address (with 6-digit PIN)</label>
+            <input type="text" id="claimedAddress" placeholder="House/Village, PO, District, State 825314" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Upload Government ID Photo / e-Document (.jpg, .jpeg, .png)</label>
+          <label class="upload-box" for="docFileInput">
+            <div id="docDropLabel">Click to choose your ID card image</div>
+            <img id="docPreview" class="preview-img" alt="Document preview" />
+          </label>
+          <input type="file" id="docFileInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display:none;" />
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="backToStep1Btn">← Back</button>
+          <button class="btn btn-primary" id="toStep3Btn">Open Live Selfie Camera →</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: LIVE WEBCAM SELFIE (NO GALLERY UPLOAD) -->
+      <section class="panel" id="step3">
+        <h2>3. Live Selfie & Liveness Check</h2>
+        <p class="panel-sub">Camera opens automatically — center your face inside the oval. Gallery uploads are disabled.</p>
+
+        <div id="camError"></div>
+
+        <div class="cam-stage">
+          <video id="videoEl" autoplay playsinline muted></video>
+          <div class="face-oval"><div class="face-oval-ring" id="ovalRing"></div></div>
+          <div class="cam-prompt" id="camPrompt">Position your face in the frame</div>
+        </div>
+
+        <div class="thumbs" id="capturedThumbs" style="display:none;">
+          <div class="thumb-box"><img id="thumb1" alt="Frame 1" />Frame 1 (Straight)</div>
+          <div class="thumb-box"><img id="thumb2" alt="Frame 2" />Frame 2 (Challenge)</div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="backToStep2Btn">← Back</button>
+          <div style="display:flex; gap:10px;">
+            <button class="btn btn-secondary" id="retakeBtn" style="display:none;">Retake</button>
+            <button class="btn btn-primary" id="captureBtn">Capture Live Liveness</button>
+            <button class="btn btn-success" id="submitVerifyBtn" style="display:none;">Submit & Verify KYC</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: VERIFICATION VERDICT -->
+      <section class="panel" id="step4">
+        <div id="verdictContent"></div>
+        <div class="btn-row">
+          <span></span>
+          <button class="btn btn-primary" id="resetFlowBtn">Start New Verification</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <canvas id="captureCanvas" style="display:none;"></canvas>
+
+  <script>
+    const state = {
+      kycMode: "mock",
+      consentId: null,
+      userLocalConsent: "allow",
+      stream: null,
+      frame1Blob: null,
+      frame2Blob: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showAlert(containerId, type, text) {
+      const el = $(containerId);
+      el.innerHTML = "";
+      if (!text) return;
+      const div = document.createElement("div");
+      div.className = `alert alert-${type}`;
+      div.textContent = text;
+      el.appendChild(div);
+    }
+
+    function goToStep(stepNum) {
+      document.querySelectorAll(".panel").forEach((p, idx) => {
+        p.classList.toggle("active", idx + 1 === stepNum);
+      });
+      document.querySelectorAll(".step-tab").forEach((tab) => {
+        const n = Number(tab.dataset.step);
+        tab.classList.toggle("active", n === stepNum);
+        tab.classList.toggle("done", n < stepNum);
+      });
+      if (stepNum === 3) {
+        startCamera();
+      } else {
+        stopCamera();
+      }
+    }
+
+    // 1. Health Check
+    async function loadHealth() {
+      try {
+        const res = await fetch("/api/v1/kyc/health");
+        const data = await res.json();
+        state.kycMode = (data.kyc_mode || "mock").toLowerCase();
+        $("healthDot").className = "dot " + (data.status === "healthy" ? "ok" : "bad");
+        $("healthText").textContent = `${data.status.toUpperCase()} (${state.kycMode.toUpperCase()})`;
+      } catch {
+        $("healthDot").className = "dot bad";
+        $("healthText").textContent = "API Offline";
+      }
+    }
+    loadHealth();
+
+    // Status Lookup bar
+    $("toggleLookupBtn").addEventListener("click", () => {
+      $("lookupBar").classList.toggle("open");
+    });
+
+    $("lookupBtn").addEventListener("click", async () => {
+      const vid = $("lookupIdInput").value.trim();
+      if (!vid) return;
+      try {
+        const res = await fetch(`/api/v1/kyc/status/${encodeURIComponent(vid)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Record not found");
+        renderVerdict(data);
+        goToStep(4);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    // Step 1: Consent Initiation
+    $("initiateConsentBtn").addEventListener("click", async () => {
+      if (!$("consentCheckbox").checked) {
+        showAlert("consentFeedback", "err", "Please check the consent box to proceed.");
+        return;
+      }
+      const btn = $("initiateConsentBtn");
+      btn.disabled = true;
+      btn.textContent = "Initiating...";
+      showAlert("consentFeedback", "", "");
+
+      try {
+        const fd = new FormData();
+        fd.append("user_local_consent", "allow");
+        const res = await fetch("/api/v1/kyc/consent/initiate", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Consent initiation failed");
+
+        state.consentId = data.consent_id;
+        showAlert("consentFeedback", "ok", `Session created cleanly (ID: ${data.consent_id}).`);
+
+        if (data.authorization_url) {
+          $("authUrlLink").href = data.authorization_url;
+          $("liveAuthBox").style.display = "block";
+        } else {
+          $("liveAuthBox").style.display = "none";
+        }
+        $("toStep2Btn").style.display = "inline-flex";
+      } catch (err) {
+        showAlert("consentFeedback", "err", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Initiate Consent";
+      }
+    });
+
+    $("toStep2Btn").addEventListener("click", () => goToStep(2));
+    $("backToStep1Btn").addEventListener("click", () => goToStep(1));
+
+    // Step 2: Document preview & validation
+    $("docFileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      $("docDropLabel").textContent = `Selected: ${file.name}`;
+      const url = URL.createObjectURL(file);
+      $("docPreview").src = url;
+      $("docPreview").style.display = "inline-block";
+    });
+
+    $("toStep3Btn").addEventListener("click", () => {
+      const requiredIds = ["claimedIdNumber", "claimedName", "claimedDob", "claimedAddress"];
+      for (const id of requiredIds) {
+        if (!$(id).value.trim()) {
+          showAlert("step2Error", "err", "Please complete all required identity fields.");
+          return;
+        }
+      }
+      if (!$("docFileInput").files[0]) {
+        showAlert("step2Error", "err", "Please upload your PAN or Aadhaar image.");
+        return;
+      }
+      showAlert("step2Error", "", "");
+      goToStep(3);
+    });
+
+    $("backToStep2Btn").addEventListener("click", () => goToStep(2));
+
+    // Step 3: Live Webcam Control
+    async function startCamera() {
+      showAlert("camError", "", "");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showAlert("camError", "err", "Camera API requires HTTPS or localhost in a modern browser.");
+        return;
+      }
+      try {
+        state.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        $("videoEl").srcObject = state.stream;
+        $("camPrompt").textContent = "Align face inside the oval";
+      } catch (err) {
+        showAlert("camError", "err", `Camera permission denied or unavailable: ${err.message}`);
+      }
+    }
+
+    function stopCamera() {
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => t.stop());
+        state.stream = null;
+      }
+      $("videoEl").srcObject = null;
+    }
+
+    function snapFrameBlob() {
+      const video = $("videoEl");
+      const canvas = $("captureCanvas");
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92));
+    }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    $("captureBtn").addEventListener("click", async () => {
+      if (!state.stream) {
+        showAlert("camError", "err", "Camera is not active.");
+        return;
+      }
+      const btn = $("captureBtn");
+      btn.disabled = true;
+      $("ovalRing").classList.add("capturing");
+
+      try {
+        $("camPrompt").textContent = "Look straight at the camera...";
+        await sleep(800);
+        state.frame1Blob = await snapFrameBlob();
+
+        for (let sec = 5; sec >= 1; sec--) {
+          $("camPrompt").textContent = `Frame 1 captured! Turn your head slightly LEFT (${sec}s)...`;
+          await sleep(1000);
+        }
+        $("camPrompt").textContent = "Capturing challenge frame...";
+        state.frame2Blob = await snapFrameBlob();
+
+        $("thumb1").src = URL.createObjectURL(state.frame1Blob);
+        $("thumb2").src = URL.createObjectURL(state.frame2Blob);
+        $("capturedThumbs").style.display = "flex";
+        $("camPrompt").textContent = "Captured! Review and submit below.";
+
+        stopCamera();
+        btn.style.display = "none";
+        $("retakeBtn").style.display = "inline-flex";
+        $("submitVerifyBtn").style.display = "inline-flex";
+      } catch (err) {
+        showAlert("camError", "err", `Failed to capture frames: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        $("ovalRing").classList.remove("capturing");
+      }
+    });
+
+    $("retakeBtn").addEventListener("click", () => {
+      state.frame1Blob = null;
+      state.frame2Blob = null;
+      $("capturedThumbs").style.display = "none";
+      $("retakeBtn").style.display = "none";
+      $("submitVerifyBtn").style.display = "none";
+      $("captureBtn").style.display = "inline-flex";
+      startCamera();
+    });
+
+    // Step 3 -> Submit to POST /api/v1/kyc/verify
+    $("submitVerifyBtn").addEventListener("click", async () => {
+      const btn = $("submitVerifyBtn");
+      btn.disabled = true;
+      btn.textContent = "Verifying...";
+      showAlert("camError", "", "");
+
+      try {
+        const fd = new FormData();
+        fd.append("user_local_consent", state.userLocalConsent);
+        fd.append("aadhaar_consent_id", state.consentId);
+        fd.append("user_doc_file", $("docFileInput").files[0]);
+        fd.append("user_selfie", state.frame1Blob, "live_selfie.jpg");
+        if (state.frame2Blob) {
+          fd.append("user_selfie_challenge", state.frame2Blob, "live_challenge.jpg");
+        }
+        fd.append("claimed_doc_type", $("claimedDocType").value);
+        fd.append("claimed_id_number", $("claimedIdNumber").value.trim());
+        fd.append("claimed_name", $("claimedName").value.trim());
+        fd.append("claimed_dob", $("claimedDob").value.trim());
+        fd.append("claimed_gender", $("claimedGender").value);
+        fd.append("claimed_address", $("claimedAddress").value.trim());
+
+        const optAadhaar = $("aadhaarNumber").value.trim();
+        if (optAadhaar) {
+          fd.append("aadhaar_number", optAadhaar);
+        }
+
+        const res = await fetch("/api/v1/kyc/verify", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+        }
+
+        renderVerdict(data);
+        goToStep(4);
+      } catch (err) {
+        showAlert("camError", "err", err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Submit & Verify KYC";
+      }
+    });
+
+    // Step 4: Safe DOM verdict renderer
+    function renderVerdict(data) {
+      const root = $("verdictContent");
+      root.innerHTML = "";
+
+      const banner = document.createElement("div");
+      banner.className = `verdict-banner ${data.is_genuine ? "approved" : "rejected"}`;
+
+      const left = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "verdict-title";
+      title.textContent = data.final_status || (data.is_genuine ? "APPROVED" : "REJECTED");
+      const vidLine = document.createElement("div");
+      vidLine.style.fontSize = "12px";
+      vidLine.style.color = "var(--muted)";
+      vidLine.textContent = `Verification ID: ${data.verification_id}`;
+      left.append(title, vidLine);
+
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "btn btn-secondary";
+      copyBtn.style.padding = "6px 12px";
+      copyBtn.style.fontSize = "12px";
+      copyBtn.textContent = "Copy ID";
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(data.verification_id);
+        copyBtn.textContent = "Copied!";
+      };
+      banner.append(left, copyBtn);
+      root.appendChild(banner);
+
+      // Gate cards
+      const gates = [
+        ["Document Quality", data.quality_passed ? "PASS" : "FAIL", data.quality_passed],
+        ["Tamper (ELA)", data.ela_tampered ? "TAMPERED" : "CLEAN", !data.ela_tampered],
+        ["Passive Liveness", data.liveness_passed === null ? "N/A" : `${data.liveness_passed ? "LIVE" : "SPOOF"} (${data.liveness_score ?? "-"})`, data.liveness_passed],
+        ["Face Match", data.face_match_passed === null ? "N/A" : `${data.face_match_passed ? "MATCH" : "MISMATCH"} (${data.face_similarity_score ?? "-"})`, data.face_match_passed],
+        ["Registry Confirm", data.cci_identity_confirmed === null ? "N/A" : (data.cci_identity_confirmed ? "CONFIRMED" : "FAILED"), data.cci_identity_confirmed],
+        ["Masked Aadhaar", data.masked_aadhaar_number || "N/A", Boolean(data.masked_aadhaar_number)],
+      ];
+
+      const grid = document.createElement("div");
+      grid.className = "gates-grid";
+      for (const [label, text, ok] of gates) {
+        const card = document.createElement("div");
+        card.className = "gate-card";
+        const l = document.createElement("div");
+        l.className = "gate-label";
+        l.textContent = label;
+        const v = document.createElement("div");
+        v.className = "gate-val " + (ok === null || text === "N/A" ? "" : ok ? "val-ok" : "val-bad");
+        v.textContent = text;
+        card.append(l, v);
+        grid.appendChild(card);
+      }
+      root.appendChild(grid);
+
+      if (data.failure_reasons && data.failure_reasons.length > 0) {
+        const errBox = document.createElement("div");
+        errBox.className = "alert alert-err";
+        const strong = document.createElement("strong");
+        strong.textContent = "Rejection Reasons:";
+        errBox.appendChild(strong);
+        const ul = document.createElement("ul");
+        ul.style.marginTop = "6px";
+        ul.style.paddingLeft = "18px";
+        for (const r of data.failure_reasons) {
+          const li = document.createElement("li");
+          li.textContent = r;
+          ul.appendChild(li);
+        }
+        errBox.appendChild(ul);
+        root.appendChild(errBox);
+      }
+
+      // Comparison Table
+      const table = document.createElement("table");
+      table.className = "cmp";
+      const thead = document.createElement("thead");
+      thead.innerHTML = "<tr><th>Field</th><th>Claimed</th><th>Registry / Extracted</th></tr>";
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      const rows = [
+        ["Document Type", data.claimed_doc_type, data.scanned_doc_type || "-"],
+        ["ID Number", data.claimed_id_number, data.scanned_id_number || "-"],
+        ["Full Name", data.claimed_name, data.fetched_name || "-"],
+        ["DOB", data.claimed_dob, data.fetched_dob || "-"],
+        ["Gender", data.claimed_gender, data.fetched_gender || "-"],
+        ["Address", data.claimed_address, data.fetched_address || "-"],
+      ];
+      for (const [k, c, f] of rows) {
+        const tr = document.createElement("tr");
+        for (const cellText of [k, c, f]) {
+          const td = document.createElement("td");
+          td.textContent = cellText;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      root.appendChild(table);
+    }
+
+    $("resetFlowBtn").addEventListener("click", () => {
+      state.consentId = null;
+      state.frame1Blob = null;
+      state.frame2Blob = null;
+      $("consentCheckbox").checked = false;
+      $("liveAuthBox").style.display = "none";
+      $("toStep2Btn").style.display = "none";
+      $("capturedThumbs").style.display = "none";
+      $("retakeBtn").style.display = "none";
+      $("submitVerifyBtn").style.display = "none";
+      $("captureBtn").style.display = "inline-flex";
+      showAlert("consentFeedback", "", "");
+      goToStep(1);
+    });
+  </script>
+</body>
+</html>

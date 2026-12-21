@@ -12,6 +12,9 @@ from config.settings import settings
 
 
 class FaceMatchResult(BaseModel):
+    active_liveness_passed:Optional[bool]=None
+    head_yaw_delta:Optional[float]=None
+    frame_continuity_score:Optional[float]=None
     liveness_passed:Optional[bool]=None
     liveness_score:Optional[float]=None
     is_matched:Optional[bool]=None
@@ -104,8 +107,34 @@ class FaceMatcher:
 
         return len(faces),best_face,best_face_confidence
 
+
+    def _compute_yaw_ratio(self,face:np.ndarray)->Optional[float]:
+        x_re,y_re,x_le,y_le,x_nt=[float(face[i]) for i in (4,5,6,7,8)]
+        eye_dist=float(np.hypot(x_le-x_re,y_le-y_re))
+        if eye_dist<1e-5:
+            return None
+        return (x_nt-((x_re+x_le)/2.0))/eye_dist
+
+    def _compute_cosine_similarity(self,image1:np.ndarray,face1:np.ndarray,image2:np.ndarray,face2:np.ndarray)->Optional[float]:
+        aligned_image1=self.face_recognizer.alignCrop(image1,face1)
+        image1_embed=self.face_recognizer.feature(aligned_image1)
+
+        aligned_image2=self.face_recognizer.alignCrop(image2,face2)
+        image2_embed=self.face_recognizer.feature(aligned_image2)
+
+        norm_image1=image1_embed/(np.linalg.norm(image1_embed)+1e-10)
+        norm_image2=image2_embed/(np.linalg.norm(image2_embed)+1e-10)
+        cosine_score=float(np.dot(norm_image1.flatten(),norm_image2.flatten()))
+        cosine_score=round(max(-1.0,min(1.0,cosine_score)),4)
+        return cosine_score
+
     
-    def verify_face(self,selfie_image:np.ndarray,govt_image:np.ndarray,threshold_override:Optional[float]=None)->FaceMatchResult:
+    def verify_face(self,
+                    selfie_image:np.ndarray,
+                    govt_image:np.ndarray,
+                    selfie_challenge_image:Optional[np.ndarray]=None,
+                    threshold_override:Optional[float]=None
+                    )->FaceMatchResult:
 
         failure_reasons=[]
         active_threshold=threshold_override or self.face_match_threshold
@@ -113,6 +142,9 @@ class FaceMatcher:
         is_matched=False
         passed_detection_gate=False
         liveness_passed=False
+        active_liveness_passed = False
+        head_yaw_delta=0.0
+        frame_continuity_score=0.0
         selfie_face_detected_count=0
         govt_db_face_detected_count=0
 
@@ -120,6 +152,7 @@ class FaceMatcher:
             failure_reasons.append(f"Invalid or empty selfie image provided.")
             return FaceMatchResult(
                 liveness_passed=liveness_passed,
+                active_liveness_passed=active_liveness_passed,
                 is_matched=is_matched,
                 passed_detection_gate=passed_detection_gate,
                 selfie_face_detected_count=selfie_face_detected_count,
@@ -130,6 +163,18 @@ class FaceMatcher:
             failure_reasons.append(f"Invalid or empty government reference image provided.")
             return FaceMatchResult(
                 liveness_passed=liveness_passed,
+                active_liveness_passed=active_liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
+                failure_reasons=failure_reasons
+            )
+        if selfie_challenge_image is None or selfie_challenge_image.size==0:
+            failure_reasons.append(f"Invalid or Empty selfie challenge Image Provided")
+            return FaceMatchResult(
+                liveness_passed=liveness_passed,
+                active_liveness_passed=active_liveness_passed,
                 is_matched=is_matched,
                 passed_detection_gate=passed_detection_gate,
                 selfie_face_detected_count=selfie_face_detected_count,
@@ -139,6 +184,7 @@ class FaceMatcher:
 
         selfie_face_detected_count,selfie_face,selfie_confidence=self.detect_face(selfie_image)
         govt_db_face_detected_count,govt_face,govt_confidence=self.detect_face(govt_image)
+        ch_face_detected_count,ch_face,ch_confidence=self.detect_face(selfie_challenge_image)
 
         if selfie_face_detected_count==0:
             failure_reasons.append('[NO FACE] detected in live Selfie')
@@ -152,11 +198,17 @@ class FaceMatcher:
         elif govt_db_face_detected_count>1:
             failure_reasons.append(f"[MULTIPLE FACES] {govt_db_face_detected_count} detected in Govt registered Image")
 
-        passed_detection_gate=(selfie_face_detected_count==1) and (govt_db_face_detected_count==1)
+        if ch_face_detected_count==0:
+            failure_reasons.append('[NO FACE] detected in Selfie Challenge Image.')
+        elif ch_face_detected_count>1:
+            failure_reasons.append(f"[MULTIPLE FACES] {ch_face_detected_count} detected in selfie challenge Image")
+
+        passed_detection_gate=(selfie_face_detected_count==1) and (govt_db_face_detected_count==1) and (ch_face_detected_count==1)
 
         if not passed_detection_gate:
             return FaceMatchResult(
                 liveness_passed=liveness_passed,
+                active_liveness_passed=active_liveness_passed,
                 is_matched=is_matched,
                 passed_detection_gate=passed_detection_gate,
                 selfie_face_detected_count=selfie_face_detected_count,
@@ -171,6 +223,7 @@ class FaceMatcher:
         
             return FaceMatchResult(
                 liveness_passed=liveness_passed,
+                active_liveness_passed=active_liveness_passed,
                 is_matched=is_matched,
                 passed_detection_gate=passed_detection_gate,
                 selfie_face_detected_count=selfie_face_detected_count,
@@ -201,6 +254,7 @@ class FaceMatcher:
             failure_reasons.append(f"Unable to crop selfie face region for liveness verification")
             return FaceMatchResult(
                 liveness_passed=liveness_passed,
+                active_liveness_passed=active_liveness_passed,
                 is_matched=is_matched,
                 passed_detection_gate=passed_detection_gate,
                 selfie_face_detected_count=selfie_face_detected_count,
@@ -225,6 +279,43 @@ class FaceMatcher:
             return FaceMatchResult(
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
+                failure_reasons=failure_reasons
+            )
+
+        frame_continuity_score=self._compute_cosine_similarity(selfie_image,selfie_face,selfie_challenge_image,ch_face)
+        yaw1=self._compute_yaw_ratio(selfie_face)
+        yaw2=self._compute_yaw_ratio(ch_face)
+        if yaw1 is None or yaw2 is None:
+            failure_reasons.append(f"Unable to extract facial landmarks for active liveness check.")
+            return FaceMatchResult(
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                is_matched=is_matched,
+                passed_detection_gate=passed_detection_gate,
+                selfie_face_detected_count=selfie_face_detected_count,
+                govt_db_face_detected_count=govt_db_face_detected_count,
+                failure_reasons=failure_reasons
+            )
+        head_yaw_delta=round(abs(yaw2-yaw1),4)
+
+        active_liveness_passed=(frame_continuity_score>0.50) and (head_yaw_delta>0.06)
+        if not active_liveness_passed:
+            if head_yaw_delta<=0.06:
+                failure_reasons.append(f"Active liveness failed: insufficient head turn detected")
+            if frame_continuity_score<=0.50:
+                failure_reasons.append(f"Active liveness failed: face changed between capture frames")
+            return FaceMatchResult(
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 is_matched=is_matched,
                 passed_detection_gate=passed_detection_gate,
                 selfie_face_detected_count=selfie_face_detected_count,
@@ -232,30 +323,24 @@ class FaceMatcher:
                 failure_reasons=failure_reasons
             )
         
-        aligned_selfie=self.face_recognizer.alignCrop(selfie_image,selfie_face)
-        selfie_embed=self.face_recognizer.feature(aligned_selfie)
+        selfie_govt_cosine_score=self._compute_cosine_similarity(selfie_image,selfie_face,govt_image,govt_face)
 
-        aligned_govt=self.face_recognizer.alignCrop(govt_image,govt_face)
-        govt_embed=self.face_recognizer.feature(aligned_govt)
-
-        norm_selfie=selfie_embed/(np.linalg.norm(selfie_embed)+1e-10)
-        norm_govt=govt_embed/(np.linalg.norm(govt_embed)+1e-10)
-        cosine_score=float(np.dot(norm_selfie.flatten(),norm_govt.flatten()))
-        cosine_score=round(max(-1.0,min(1.0,cosine_score)),4)
-
-        is_matched=cosine_score>=active_threshold
+        is_matched=selfie_govt_cosine_score>=active_threshold
         
         if not is_matched:
             failure_reasons.append(
-                f"Biometric mismatch: similarity score ({cosine_score:.2f}) "
+                f"Biometric mismatch: similarity score ({selfie_govt_cosine_score:.2f}) "
                 f"is below threshold ({active_threshold:.2f})."
             )
         
         return FaceMatchResult(
             liveness_passed=liveness_passed,
             liveness_score=liveness_score,
+            active_liveness_passed=active_liveness_passed,
+            frame_continuity_score=frame_continuity_score,
+            head_yaw_delta=head_yaw_delta,
             is_matched=is_matched,
-            similarity_score=cosine_score,
+            similarity_score=selfie_govt_cosine_score,
             passed_detection_gate=passed_detection_gate,
             selfie_face_detected_count=selfie_face_detected_count,
             govt_db_face_detected_count=govt_db_face_detected_count,

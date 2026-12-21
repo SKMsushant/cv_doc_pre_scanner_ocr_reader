@@ -59,15 +59,15 @@ def screen_document(file_bytes:bytes,file_name:str)->tuple[GateResult,Optional[n
 
     is_valid_res,h,w=validate_resolution(
         image=image,
-        min_dim=settings.MIN_DIM_PX,
-        max_dim=settings.MAX_DIM_PX
+        short_dim=settings.SHORT_PX_DIM,
+        long_dim=settings.LONG_PX_DIM
     )
     if not is_valid_res:
         return GateResult(
                     passed=False,
                     stage='resolution',
                     failure_reasons=[
-                        f" Document Resolution ({w}x{h}) is too low.Minimum required: {settings.MAX_DIM_PX}px on long side and {settings.MIN_DIM_PX}px on short side."
+                        f" Document Resolution ({w}x{h}) is too low.Minimum required: {settings.LONG_PX_DIM}px on long side and {settings.SHORT_PX_DIM}px on short side."
                     ],
                     metrics=QualityMetrics(
                         width=w,

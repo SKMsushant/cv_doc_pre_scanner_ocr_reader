@@ -36,6 +36,9 @@ class KYCVerificationResponse(BaseModel):
     ela_tampered:bool
     liveness_passed:Optional[bool]=None
     liveness_score:Optional[float]=None
+    active_liveness_passed:Optional[bool]=None
+    frame_continuity_score:Optional[float]=None
+    head_yaw_delta:Optional[float]=None
     face_match_passed:Optional[bool]=None
     face_similarity_score:Optional[float]=None
     masked_aadhaar_number:Optional[str]
@@ -164,6 +167,9 @@ class KYCPipeLine:
                         ela_tampered:Optional[bool]=None,
                         liveness_passed:Optional[bool]=None,
                         liveness_score:Optional[float]=None,
+                        active_liveness_passed:Optional[bool]=None,
+                        frame_continuity_score:Optional[float]=None,
+                        head_yaw_delta:Optional[float]=None,
                         face_match_passed:Optional[bool]=None,
                         face_similarity_score:Optional[float]=None,
                         masked_aadhaar_number:Optional[str]=None,
@@ -180,6 +186,9 @@ class KYCPipeLine:
                         ela_tampered=ela_tampered,
                         liveness_passed=liveness_passed,
                         liveness_score=liveness_score,
+                        active_liveness_passed=active_liveness_passed,
+                        frame_continuity_score=frame_continuity_score,
+                        head_yaw_delta=head_yaw_delta,
                         face_match_passed=face_match_passed,
                         face_similarity_score=face_similarity_score,
                         masked_aadhaar_number=masked_aadhaar_number,
@@ -236,13 +245,16 @@ class KYCPipeLine:
                         ela_tampered:Optional[bool]=None,
                         liveness_passed:Optional[bool]=None,
                         liveness_score:Optional[float]=None,
+                        active_liveness_passed:Optional[bool]=None,
+                        frame_continuity_score:Optional[float]=None,
+                        head_yaw_delta:Optional[float]=None,
                         face_match_passed:Optional[bool]=None,
                         face_similarity_score:Optional[float]=None,
                         masked_aadhaar_number:Optional[str]=None,
                         failure_reasons:Optional[list[str]]=None)->KYCVerificationResponse:
         
         is_genuine=bool(len(failure_reasons or [])==0 and quality_passed 
-                    and not ela_tampered and liveness_passed and face_match_passed)
+                    and not ela_tampered and liveness_passed and active_liveness_passed and face_match_passed)
         final_status="APPROVED" if is_genuine else 'REJECTED'
 
         self._save_audit_log(
@@ -254,6 +266,9 @@ class KYCPipeLine:
                         ela_tampered=ela_tampered,
                         liveness_passed=liveness_passed,
                         liveness_score=liveness_score,
+                        active_liveness_passed=active_liveness_passed,
+                        frame_continuity_score=frame_continuity_score,
+                        head_yaw_delta=head_yaw_delta,
                         face_match_passed=face_match_passed,
                         face_similarity_score=face_similarity_score,
                         masked_aadhaar_number=masked_aadhaar_number,
@@ -284,6 +299,9 @@ class KYCPipeLine:
             ela_tampered=ela_tampered,
             liveness_passed=liveness_passed,
             liveness_score=liveness_score,
+            active_liveness_passed=active_liveness_passed,
+            frame_continuity_score=frame_continuity_score,
+            head_yaw_delta=head_yaw_delta,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -318,6 +336,7 @@ class KYCPipeLine:
                claimed_address:str,
                claimed_gender:str,
                aadhaar_number:Optional[str]=None,
+               selfie_challenge_bytes:Optional[bytes]=None,
                doc_filename='document.jpg',
                db:Optional[Session]=None):
         
@@ -333,6 +352,9 @@ class KYCPipeLine:
         ela_tampered=False
         liveness_passed=False
         liveness_score=0.0
+        active_liveness_passed=False
+        frame_continuity_score=0.0
+        head_yaw_delta=0.0
         face_match_passed=False
         face_similarity_score=0.0
         cci_identity_confirmed=None
@@ -372,6 +394,9 @@ class KYCPipeLine:
             ela_tampered=ela_tampered,
             liveness_passed=liveness_passed,
             liveness_score=liveness_score,
+            active_liveness_passed=active_liveness_passed,
+            frame_continuity_score=frame_continuity_score,
+            head_yaw_delta=head_yaw_delta,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -420,6 +445,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -459,6 +487,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -502,6 +533,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -544,6 +578,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -584,6 +621,11 @@ class KYCPipeLine:
                 aadhaar_consent_id=aadhaar_consent_id,
                 quality_passed=quality_passed,
                 ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -629,6 +671,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -674,6 +719,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -709,6 +757,9 @@ class KYCPipeLine:
             ela_tampered=ela_tampered,
             liveness_passed=liveness_passed,
             liveness_score=liveness_score,
+            active_liveness_passed=active_liveness_passed,
+            frame_continuity_score=frame_continuity_score,
+            head_yaw_delta=head_yaw_delta,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -733,8 +784,9 @@ class KYCPipeLine:
             )
                 
         selfie_image=self._decode_image(selfie_bytes)
-        if selfie_image is None:
-            failure_reasons.append(f"Invalid Selfie Image!")
+        challenge_image=self._decode_image(selfie_challenge_bytes) if selfie_challenge_bytes else None
+        if selfie_image is None or challenge_image is None:
+            failure_reasons.append(f"Invalid [Selfie Image]! or [Challenge Image]!")
         if len(failure_reasons)>0:
             return self._build_response(
             failure_reasons=failure_reasons or [],
@@ -745,6 +797,9 @@ class KYCPipeLine:
             ela_tampered=ela_tampered,
             liveness_passed=liveness_passed,
             liveness_score=liveness_score,
+            active_liveness_passed=active_liveness_passed,
+            frame_continuity_score=frame_continuity_score,
+            head_yaw_delta=head_yaw_delta,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,
@@ -768,7 +823,7 @@ class KYCPipeLine:
             db=db
             )
         
-        face_match_result=self.face_matcher.verify_face(selfie_image,citizen_record.face_image)
+        face_match_result=self.face_matcher.verify_face(selfie_image,citizen_record.face_image,challenge_image)
         liveness_passed=face_match_result.liveness_passed
         liveness_score=face_match_result.liveness_score
         if not liveness_passed:
@@ -784,6 +839,51 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
+                face_match_passed=face_match_passed,
+                face_similarity_score=face_similarity_score,
+                masked_aadhaar_number=masked_aadhaar_number,
+                claimed_doc_type=claimed_doc_type,
+                scanned_doc_type=scanned_doc_type,
+                claimed_id_number=claimed_id_number,
+                scanned_id_number=scanned_id_number,
+                claimed_name=claimed_name,
+                fetched_name=fetched_name,
+                claimed_address=claimed_address,
+                fetched_address=fetched_address,
+                claimed_dob=claimed_dob,
+                fetched_dob=fetched_dob,
+                claimed_gender=claimed_gender,
+                fetched_gender=fetched_gender,
+                cci_identity_confirmed=cci_identity_confirmed,
+                cci_registered_name_match=cci_registered_name_match,
+                cci_registered_dob_match=cci_registered_dob_match,
+                cci_registry_id_status=cci_registry_id_status,
+                final_status=final_status,
+                db=db
+            )
+
+        active_liveness_passed=face_match_result.active_liveness_passed
+        frame_continuity_score=face_match_result.frame_continuity_score
+        head_yaw_delta=face_match_result.head_yaw_delta
+        if not active_liveness_passed:
+            for reason in face_match_result.failure_reasons:
+                failure_reasons.append(reason)
+        if len(failure_reasons)>0:
+            return self._build_response(
+                failure_reasons=failure_reasons or [],
+                verification_id=verification_id,
+                user_local_consent=user_local_consent,
+                aadhaar_consent_id=aadhaar_consent_id,
+                quality_passed=quality_passed,
+                ela_tampered=ela_tampered,
+                liveness_passed=liveness_passed,
+                liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -823,6 +923,9 @@ class KYCPipeLine:
                 ela_tampered=ela_tampered,
                 liveness_passed=liveness_passed,
                 liveness_score=liveness_score,
+                active_liveness_passed=active_liveness_passed,
+                frame_continuity_score=frame_continuity_score,
+                head_yaw_delta=head_yaw_delta,
                 face_match_passed=face_match_passed,
                 face_similarity_score=face_similarity_score,
                 masked_aadhaar_number=masked_aadhaar_number,
@@ -854,6 +957,9 @@ class KYCPipeLine:
             ela_tampered=ela_tampered,
             liveness_passed=liveness_passed,
             liveness_score=liveness_score,
+            active_liveness_passed=active_liveness_passed,
+            frame_continuity_score=frame_continuity_score,
+            head_yaw_delta=head_yaw_delta,
             face_match_passed=face_match_passed,
             face_similarity_score=face_similarity_score,
             masked_aadhaar_number=masked_aadhaar_number,

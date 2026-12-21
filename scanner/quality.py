@@ -2,11 +2,11 @@ import numpy as np
 import cv2
 
 
-def validate_resolution(image:np.ndarray,min_dim: int = 350, max_dim: int = 500) -> tuple[bool, int, int]:
+def validate_resolution(image:np.ndarray,short_dim: int = 250, long_dim: int = 400) -> tuple[bool, int, int]:
     h,w=image.shape[:2]
     long_side = max(h, w)
     short_side = min(h, w)
-    is_valid = (short_side >= min_dim) and (long_side >= max_dim)
+    is_valid = (short_side >= short_dim) and (long_side >= long_dim)
     return is_valid, h, w
 
 
