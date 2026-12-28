@@ -2,6 +2,10 @@ pvenv/
 __pycache__/
 data/
 *.__pycache__
-genai-1-4.ipynb
-ttestings.ipynb
+*.ipynb
 .env
+
+.git
+.gitignore
+*.pytest_cache
+vm_key_pair

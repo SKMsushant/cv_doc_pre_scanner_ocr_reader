@@ -1,0 +1,127 @@
+name: KYC Continous Integration
+on: 
+  push:
+    branches: [main] #on push from main branch
+  pull_request:
+    branches: [main] #on pull request to main branch 
+  workflow_dispatch: # creates a runworkflow button to manually run the workflow
+
+concurrency:
+  group: ${{github.workflow}}-${{github.ref}}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:                               #job to run the test cases
+    runs-on: ubuntu-latest            #all the env secrets are hardcoded as these are dummy values and does not resemble to any original and only for testing purpose
+    timeout-minutes: 30
+    env:
+      DB_HOSTNAME: localhost
+      DB_USERNAME: postgres
+      DB_PASSWORD: ci_test_password
+      DB_PORT: "5432"
+      DB_NAME: kyc_db
+      TEST_DB_NAME: kyc_db_test
+      KYC_MODE: mock
+      REDIS_URL: redis://localhost:6379/0
+      DIGILOCKER_BASE_URL: https://mock.local
+      DIGILOCKER_SESSION_PAYLOAD_ENTITY: in.co.sandbox.kyc.digilocker.session
+      REDIRECT_URL: http://localhost:8000/callback
+      PAN_REQUEST_ENTITY: in.co.sandbox.kyc.pan_verification.request
+      API_KEY: ci-dummy-key
+      API_SECRET_KEY: ci-dummy-secret
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: kyc_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=15s
+          --health-retries=10
+      
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=10s
+          --health-retries=5
+
+    steps:
+      - name: check repo
+        uses: actions/checkout@v5
+      
+      - name: install Linux OS ML/DL Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 postgresql-client
+
+      - name: install python with pip cache
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install app/api depedncies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: create dedidcated test db and verify alembic migration
+        run: |
+          PGPASSWORD="$DB_PASSWORD" psql -h localhost -U postgres -d postgres -c "create database kyc_db_test;"
+          alembic upgrade head
+
+      - name: Run Full pytest 97 cases
+        run: pytest tests -v -x
+
+      - name: Validate docker-compose configuration
+        run: touch .env && docker compose config -q
+
+
+      
+  build-and-push: #job to build the api image (only) and push to github container registry(ghcr.io)
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+      - name: check repository #will check the repo
+        uses: actions/checkout@v5
+
+      - name: setup docker image buildx #will setup the 
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to ghcr.io
+        if: (github.event_name=='push' || github.event_name=='workflow_dispatch') && github.ref=='refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{github.actor}}
+          password: ${{secrets.GITHUB_TOKEN}}
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: ${{(github.event_name=='push' || github.event_name=='workflow_dispatch') && github.ref=='refs/heads/main'}}
+          tags: |
+            ghcr.io/skmsushant/kyc-api:latest
+            ghcr.io/skmsushant/kyc-api:${{github.sha}}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+
+

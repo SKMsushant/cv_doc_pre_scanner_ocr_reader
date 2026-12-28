@@ -12,7 +12,7 @@ from config.settings import settings
 
 
 class IDVerificationResult(BaseModel):
-    extracted_lines:list[str]=Field(defualt_factory=list)
+    extracted_lines:list[str]=Field(default_factory=list)
     is_id_matched: bool
     extracted_id: Optional[str] = None
     claimed_id: str

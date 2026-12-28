@@ -1,0 +1,38 @@
+name: KYC Continous Deployment
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [KYC Continous Integration]
+    types:
+      - completed
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name=='workflow_run' && 
+      github.event.workflow_run.conclusion=='success' && 
+      github.event.workflow_run.event!='pull_request'
+      )||github.event_name=='workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: pull new image and recreate api's image only
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{secrets.VM_HOST}}
+          username: ${{secrets.APPUSERNAME}}
+          key: ${{secrets.SSH_KEY}}
+          script: |
+            cd /opt/kyc-app
+            echo "${{secrets.GITHUB_TOKEN}}" | docker login ghcr.io -u ${{github.actor}} --password-stdin
+            export KYC_MODE=${{vars.KYC_MODE || 'live'}} 
+            docker compose pull api
+            docker compose up -d --no-build api
+            docker image prune -f
