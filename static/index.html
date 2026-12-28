@@ -110,6 +110,7 @@
     .field label {
       display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px;
     }
+    .req { color: var(--danger); }
     .field input, .field select, .field textarea {
       width: 100%; padding: 10px 12px; border: 1px solid var(--border);
       border-radius: 8px; font-size: 14px; font-family: inherit;
@@ -280,7 +281,7 @@
           Your ID photograph, extracted fields, and live selfie are checked purely for identity verification and audit logging.
         </div>
 
-        <label style="display:flex; align-items:flex-start; gap:10px; font-size:14px; margin:16px 0; cursor:pointer;">
+        <label id="localConsentBox" style="display:flex; align-items:flex-start; gap:10px; font-size:14px; margin:16px 0; cursor:pointer;">
           <input type="checkbox" id="consentCheckbox" style="margin-top:4px; width:16px; height:16px;" />
           <span>I explicitly consent (<strong>allow</strong>) to verify my PAN/Aadhaar details and match my live selfie against the official registry.</span>
         </label>
@@ -295,8 +296,8 @@
         <div class="btn-row">
           <span></span>
           <div style="display:flex; gap:10px;">
-            <button class="btn btn-primary" id="initiateConsentBtn">Initiate Consent</button>
-            <button class="btn btn-success" id="toStep2Btn" style="display:none;">Continue to Details →</button>
+            <button class="btn btn-primary" id="initiateConsentBtn" disabled>Initiate DigiLocker Consent</button>
+            <button class="btn btn-success" id="toStep2Btn" disabled>Continue to Details →</button>
           </div>
         </div>
       </section>
@@ -310,15 +311,15 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="claimedDocType">Document Type</label>
+            <label for="claimedDocType">Document Type <span class="req">*</span></label>
             <select id="claimedDocType">
               <option value="pancard">PAN Card (pancard)</option>
               <option value="aadhaar">Aadhaar Card (aadhaar)</option>
             </select>
           </div>
           <div class="field">
-            <label for="claimedIdNumber">Document ID Number</label>
-            <input type="text" id="claimedIdNumber" placeholder="ABCDE1234F or 12-digit Aadhaar" maxlength="14" />
+            <label for="claimedIdNumber">Document ID Number <span class="req">*</span></label>
+            <input type="text" id="claimedIdNumber" placeholder="ABCDE1234F or 12-digit Aadhaar" maxlength="14" required />
           </div>
         </div>
 
@@ -329,18 +330,18 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="claimedName">Full Name</label>
-            <input type="text" id="claimedName" placeholder="As printed on ID" />
+            <label for="claimedName">Full Name <span class="req">*</span></label>
+            <input type="text" id="claimedName" placeholder="As printed on ID" required />
           </div>
           <div class="field">
-            <label for="claimedDob">Date of Birth</label>
-            <input type="text" id="claimedDob" placeholder="DD/MM/YYYY" />
+            <label for="claimedDob">Date of Birth <span class="req">*</span></label>
+            <input type="text" id="claimedDob" placeholder="DD/MM/YYYY" required />
           </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="claimedGender">Gender</label>
+            <label for="claimedGender">Gender <span class="req">*</span></label>
             <select id="claimedGender">
               <option value="M">Male (M)</option>
               <option value="F">Female (F)</option>
@@ -348,13 +349,13 @@
             </select>
           </div>
           <div class="field">
-            <label for="claimedAddress">Residential Address (with 6-digit PIN)</label>
-            <input type="text" id="claimedAddress" placeholder="House/Village, PO, District, State 825314" />
+            <label for="claimedAddress">Residential Address (with 6-digit PIN) <span class="req">*</span></label>
+            <input type="text" id="claimedAddress" placeholder="House/Village, PO, District, State 825314" required />
           </div>
         </div>
 
         <div class="field">
-          <label>Upload Government ID Photo / e-Document (.jpg, .jpeg, .png)</label>
+          <label>Upload Government ID Photo / e-Document (.jpg, .jpeg, .png) <span class="req">*</span></label>
           <label class="upload-box" for="docFileInput">
             <div id="docDropLabel">Click to choose your ID card image</div>
             <img id="docPreview" class="preview-img" alt="Document preview" />
@@ -481,12 +482,49 @@
       }
     });
 
-    // Step 1: Consent Initiation
-    $("initiateConsentBtn").addEventListener("click", async () => {
-      if (!$("consentCheckbox").checked) {
-        showAlert("consentFeedback", "err", "Please check the consent box to proceed.");
-        return;
+    // Step 1: Consent Initiation & DigiLocker Status Verification
+    let consentPollTimer = null;
+
+    $("consentCheckbox").addEventListener("change", () => {
+      if ($("consentCheckbox").checked) {
+        $("localConsentBox").style.display = "none";
+        $("initiateConsentBtn").disabled = false;
       }
+    });
+
+    async function verifyConsentStatusOnce(consentId) {
+      const res = await fetch(`/api/v1/kyc/consent/status/${encodeURIComponent(consentId)}`);
+      const statusData = await res.json();
+      if (statusData.consent_id && statusData.status === "succeeded") {
+        if (consentPollTimer) {
+          clearInterval(consentPollTimer);
+          consentPollTimer = null;
+        }
+        $("liveAuthBox").style.display = "none";
+        $("toStep2Btn").disabled = false;
+        showAlert("consentFeedback", "ok", `DigiLocker consent verified! (ID: ${consentId})`);
+        return true;
+      }
+      if (statusData.status === "failed" || statusData.status === "expired") {
+        if (consentPollTimer) {
+          clearInterval(consentPollTimer);
+          consentPollTimer = null;
+        }
+        $("initiateConsentBtn").style.display = "inline-flex";
+        $("initiateConsentBtn").disabled = false;
+        showAlert("consentFeedback", "err", `DigiLocker consent ${statusData.status}. Please re-initiate.`);
+      }
+      return false;
+    }
+
+    function startConsentPolling(consentId) {
+      if (consentPollTimer) clearInterval(consentPollTimer);
+      consentPollTimer = setInterval(() => {
+        verifyConsentStatusOnce(consentId).catch(() => {});
+      }, 3000);
+    }
+
+    $("initiateConsentBtn").addEventListener("click", async () => {
       const btn = $("initiateConsentBtn");
       btn.disabled = true;
       btn.textContent = "Initiating...";
@@ -497,23 +535,28 @@
         fd.append("user_local_consent", "allow");
         const res = await fetch("/api/v1/kyc/consent/initiate", { method: "POST", body: fd });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Consent initiation failed");
+        if (!res.ok || !data.consent_id) {
+          throw new Error(data.detail || "Consent initiation failed");
+        }
 
         state.consentId = data.consent_id;
-        showAlert("consentFeedback", "ok", `Session created cleanly (ID: ${data.consent_id}).`);
+        btn.style.display = "none";
+        $("toStep2Btn").disabled = true;
 
         if (data.authorization_url) {
           $("authUrlLink").href = data.authorization_url;
           $("liveAuthBox").style.display = "block";
+          showAlert("consentFeedback", "ok", `Session created (${data.consent_id}). Complete DigiLocker consent to unlock Continue.`);
+          startConsentPolling(data.consent_id);
         } else {
           $("liveAuthBox").style.display = "none";
+          await verifyConsentStatusOnce(data.consent_id);
         }
-        $("toStep2Btn").style.display = "inline-flex";
       } catch (err) {
         showAlert("consentFeedback", "err", err.message);
-      } finally {
         btn.disabled = false;
-        btn.textContent = "Initiate Consent";
+      } finally {
+        btn.textContent = "Initiate DigiLocker Consent";
       }
     });
 
@@ -537,6 +580,15 @@
           showAlert("step2Error", "err", "Please complete all required identity fields.");
           return;
         }
+      }
+      if ($("claimedIdNumber").value.trim().length < 5) {
+        return showAlert("step2Error", "err", "Document ID Number must be at least 5 characters.");
+      }
+      if ($("claimedName").value.trim().length < 3) {
+        return showAlert("step2Error", "err", "Full Name must be at least 3 characters.");
+      }
+      if ($("claimedAddress").value.trim().length < 10) {
+        return showAlert("step2Error", "err", "Residential Address must be at least 10 characters (include full address & PIN).");
       }
       if (!$("docFileInput").files[0]) {
         showAlert("step2Error", "err", "Please upload your PAN or Aadhaar image.");
@@ -782,12 +834,19 @@
     }
 
     $("resetFlowBtn").addEventListener("click", () => {
+      if (consentPollTimer) {
+        clearInterval(consentPollTimer);
+        consentPollTimer = null;
+      }
       state.consentId = null;
       state.frame1Blob = null;
       state.frame2Blob = null;
+      $("localConsentBox").style.display = "flex";
       $("consentCheckbox").checked = false;
+      $("initiateConsentBtn").style.display = "inline-flex";
+      $("initiateConsentBtn").disabled = true;
       $("liveAuthBox").style.display = "none";
-      $("toStep2Btn").style.display = "none";
+      $("toStep2Btn").disabled = true;
       $("capturedThumbs").style.display = "none";
       $("retakeBtn").style.display = "none";
       $("submitVerifyBtn").style.display = "none";

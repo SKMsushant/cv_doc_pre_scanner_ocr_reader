@@ -293,6 +293,27 @@ class LiveKYCProvider(KYCProviderInterface):
             consent_id=consent_id,
             authorization_url=authorization_url
         )
+    async def get_consent_status(self,consent_id:str)->str:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            token_res=await self.get_cached_access_token(client=client)
+            if not token_res.access_token:
+                return "error"
+            headers={
+                'accept':"application/json",
+                "x-api-key":self.api_key,
+                "Authorization":token_res.access_token,
+                "x-api-version":"1.0.0"
+            }
+            try:
+                res=await client.get(f"{self.digilocker_base_url}/kyc/digilocker/sessions/{consent_id}/status",headers=headers)
+                res.raise_for_status()
+            except (httpx.HTTPStatusError) as exc:
+                return f"Error: \n {exc.response.status_code}|{exc.response.text}"
+            except (httpx.RequestError) as exc:
+                return f"Error \n {exc}"
+            if res.status_code!=200:
+                return "Unknown"
+            return res.json().get("data",{}).get("status","Unknown")
     
     async def fetch_citizen_record(self,
                                    consent_id:str,
@@ -329,22 +350,9 @@ class LiveKYCProvider(KYCProviderInterface):
                 'x-api-version':'1.0.0',
                 'Content-Type':'application/json'
             }
-            try:
-                status_response=await client.get(url=f"{base_url}/kyc/digilocker/sessions/{consent_id}/status",headers=sandbox_headers)
-                status_response.raise_for_status()
-            except (httpx.HTTPStatusError) as exc:
-                return KYCRecord(
-                    is_found=False,
-                    doc_type='aadhaar',
-                    failure_reason=f"cannot find consent id {consent_id} at the registry {exc.response.status_code}"
-                )
-            except (httpx.RequestError) as exc:
-                return KYCRecord(
-                    is_found=False,
-                    doc_type='aadhaar',
-                    failure_reason=f"cannot find consent id {consent_id} at on {exc.request.url}"
-                )
-            status=status_response.json().get('data',{}).get('status')
+            
+            
+            status=await self.get_consent_status(consent_id=consent_id)
             if status=='created':
                 return KYCRecord(
                     is_found=False,

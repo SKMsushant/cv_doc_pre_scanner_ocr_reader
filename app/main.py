@@ -102,6 +102,16 @@ async def get_user_digilocker_consent(user_local_consent:Literal['allow','reject
                 raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail=consent_result.failure_reason or "Consent Initiation Failed")
             return consent_result
 
+@app.get("/api/v1/kyc/consent/status/{consent_id}",tags=['user'])
+async def check_consent_status(consent_id:str):
+    provider=app.state.pipeline.kyc_provider
+    if hasattr(provider,'get_consent_status'):
+        consent_status=await provider.get_consent_status(consent_id)
+    else:
+        consent_status='succeeded'
+    return {'consent_id':consent_id,"status":consent_status}
+
+
 @app.post('/api/v1/kyc/verify',response_model=KYCVerificationResponse,tags=['user'])
 async def verify_user(
     user_local_consent:Literal['allow', 'reject'] = Form(...),
