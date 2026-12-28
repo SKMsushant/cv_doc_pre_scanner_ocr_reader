@@ -146,18 +146,28 @@
     .alert-err { background: var(--danger-bg); border-color: #fecaca; color: #991b1b; }
     .alert-warn { background: var(--warn-bg); border-color: #fde68a; color: #92400e; }
 
-    /* Doc Dropzone */
+    /* Doc Dropzone & Doc Camera */
+    .doc-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
     .upload-box {
+      display: block;
       border: 2px dashed #cbd5e1; border-radius: 12px; padding: 18px;
       text-align: center; background: #f8fafc; cursor: pointer;
     }
     .upload-box:hover { border-color: var(--primary); }
     .preview-img {
-      max-height: 150px; border-radius: 8px; margin-top: 10px;
+      max-height: 170px; border-radius: 8px; margin-top: 10px;
       border: 1px solid var(--border); display: none;
     }
+    .doc-cam-box {
+      display: none; border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; background: #0f172a; text-align: center; margin-bottom: 10px;
+    }
+    .doc-cam-box video {
+      width: 100%; max-width: 420px; border-radius: 8px;
+      aspect-ratio: 4 / 3; object-fit: cover; display: block; margin: 0 auto 10px;
+    }
 
-    /* Webcam Stage */
+    /* Webcam Stage (Live Selfie) */
     .cam-stage {
       position: relative;
       width: 100%; max-width: 440px; margin: 0 auto 14px;
@@ -166,7 +176,7 @@
     }
     .cam-stage video {
       width: 100%; height: 100%; object-fit: cover;
-      transform: scaleX(-1); /* mirror front camera naturally */
+      transform: scaleX(-1);
     }
     .face-oval {
       position: absolute; inset: 0; pointer-events: none;
@@ -289,8 +299,8 @@
         <div id="consentFeedback"></div>
 
         <div id="liveAuthBox" style="display:none;" class="alert alert-warn">
-          <div style="margin-bottom:8px;"><strong>DigiLocker Action Required:</strong> Open DigiLocker, log in with OTP, and click Allow before continuing.</div>
-          <a id="authUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="padding:8px 14px; font-size:13px;">Open DigiLocker Consent Page ↗</a>
+          <div style="margin-bottom:8px;"><strong>DigiLocker Action Required:</strong> Open DigiLocker, log in with OTP, and click Allow — the tab closes automatically once verified.</div>
+          <button type="button" id="openDigiLockerBtn" class="btn btn-primary" style="padding:8px 14px; font-size:13px;">Open DigiLocker Consent Page ↗</button>
         </div>
 
         <div class="btn-row">
@@ -302,7 +312,7 @@
         </div>
       </section>
 
-      <!-- STEP 2: CLAIMED DETAILS & ID UPLOAD -->
+      <!-- STEP 2: CLAIMED DETAILS & ID UPLOAD / CAMERA -->
       <section class="panel" id="step2">
         <h2>2. Identity Details & Document Upload</h2>
         <p class="panel-sub">Enter details exactly as printed on your official government ID.</p>
@@ -355,9 +365,22 @@
         </div>
 
         <div class="field">
-          <label>Upload Government ID Photo / e-Document (.jpg, .jpeg, .png) <span class="req">*</span></label>
-          <label class="upload-box" for="docFileInput">
-            <div id="docDropLabel">Click to choose your ID card image</div>
+          <label>Provide Government ID Photo / e-Document (.jpg, .jpeg, .png) <span class="req">*</span></label>
+          <div class="doc-actions">
+            <button type="button" class="btn btn-secondary" id="docUploadBtn" style="padding:8px 14px; font-size:13px;">Upload File</button>
+            <button type="button" class="btn btn-secondary" id="docCamBtn" style="padding:8px 14px; font-size:13px;">Use Camera</button>
+          </div>
+
+          <div class="doc-cam-box" id="docCamBox">
+            <video id="docVideoEl" autoplay playsinline muted></video>
+            <div style="display:flex; justify-content:center; gap:10px;">
+              <button type="button" class="btn btn-primary" id="docSnapBtn" style="padding:8px 14px; font-size:13px;">Capture ID Photo</button>
+              <button type="button" class="btn btn-secondary" id="docCamCancelBtn" style="padding:8px 14px; font-size:13px;">Cancel</button>
+            </div>
+          </div>
+
+          <label class="upload-box" id="docUploadBox" for="docFileInput">
+            <div id="docDropLabel">Click "Upload File" or here to choose your ID image, or click "Use Camera"</div>
             <img id="docPreview" class="preview-img" alt="Document preview" />
           </label>
           <input type="file" id="docFileInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display:none;" />
@@ -414,7 +437,12 @@
     const state = {
       kycMode: "mock",
       consentId: null,
+      authUrl: null,
+      authWindow: null,
       userLocalConsent: "allow",
+      docStream: null,
+      docBlob: null,
+      docFilename: "document.jpg",
       stream: null,
       frame1Blob: null,
       frame2Blob: null,
@@ -432,6 +460,15 @@
       el.appendChild(div);
     }
 
+    function stopDocCamera() {
+      if (state.docStream) {
+        state.docStream.getTracks().forEach((t) => t.stop());
+        state.docStream = null;
+      }
+      $("docVideoEl").srcObject = null;
+      $("docCamBox").style.display = "none";
+    }
+
     function goToStep(stepNum) {
       document.querySelectorAll(".panel").forEach((p, idx) => {
         p.classList.toggle("active", idx + 1 === stepNum);
@@ -441,6 +478,7 @@
         tab.classList.toggle("active", n === stepNum);
         tab.classList.toggle("done", n < stepNum);
       });
+      if (stepNum !== 2) stopDocCamera();
       if (stepNum === 3) {
         startCamera();
       } else {
@@ -482,8 +520,17 @@
       }
     });
 
-    // Step 1: Consent Initiation & DigiLocker Status Verification
+    // Step 1: Consent Initiation & DigiLocker Tab Control
     let consentPollTimer = null;
+
+    function closeDigiLockerWindow() {
+      if (state.authWindow && !state.authWindow.closed) {
+        try {
+          state.authWindow.close();
+        } catch { /* ignore cross-origin restriction if browser blocks */ }
+      }
+      state.authWindow = null;
+    }
 
     $("consentCheckbox").addEventListener("change", () => {
       if ($("consentCheckbox").checked) {
@@ -500,6 +547,8 @@
           clearInterval(consentPollTimer);
           consentPollTimer = null;
         }
+        closeDigiLockerWindow();
+        window.focus();
         $("liveAuthBox").style.display = "none";
         $("toStep2Btn").disabled = false;
         showAlert("consentFeedback", "ok", `DigiLocker consent verified! (ID: ${consentId})`);
@@ -510,6 +559,7 @@
           clearInterval(consentPollTimer);
           consentPollTimer = null;
         }
+        closeDigiLockerWindow();
         $("initiateConsentBtn").style.display = "inline-flex";
         $("initiateConsentBtn").disabled = false;
         showAlert("consentFeedback", "err", `DigiLocker consent ${statusData.status}. Please re-initiate.`);
@@ -523,6 +573,21 @@
         verifyConsentStatusOnce(consentId).catch(() => {});
       }, 3000);
     }
+
+    window.addEventListener("message", (event) => {
+      if (event.origin === window.location.origin && event.data?.type === "digilocker_done" && state.consentId) {
+        verifyConsentStatusOnce(state.consentId).catch(() => {});
+      }
+    });
+
+    $("openDigiLockerBtn").addEventListener("click", () => {
+      if (!state.authUrl) return;
+      // Named target ensures a single tab/window is reused; omitting noopener allows auto-closing when verified
+      state.authWindow = window.open(state.authUrl, "digilockerConsent");
+      if (!state.authWindow) {
+        showAlert("consentFeedback", "err", "Popup/tab was blocked by the browser. Please allow popups for this site and click again.");
+      }
+    });
 
     $("initiateConsentBtn").addEventListener("click", async () => {
       const btn = $("initiateConsentBtn");
@@ -540,11 +605,11 @@
         }
 
         state.consentId = data.consent_id;
+        state.authUrl = data.authorization_url || null;
         btn.style.display = "none";
         $("toStep2Btn").disabled = true;
 
-        if (data.authorization_url) {
-          $("authUrlLink").href = data.authorization_url;
+        if (state.authUrl) {
           $("liveAuthBox").style.display = "block";
           showAlert("consentFeedback", "ok", `Session created (${data.consent_id}). Complete DigiLocker consent to unlock Continue.`);
           startConsentPolling(data.consent_id);
@@ -563,15 +628,64 @@
     $("toStep2Btn").addEventListener("click", () => goToStep(2));
     $("backToStep1Btn").addEventListener("click", () => goToStep(1));
 
-    // Step 2: Document preview & validation
+    // Step 2: Document Upload OR Camera Capture + Field Validation
+    $("docUploadBtn").addEventListener("click", () => {
+      stopDocCamera();
+      $("docFileInput").click();
+    });
+
     $("docFileInput").addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      $("docDropLabel").textContent = `Selected: ${file.name}`;
-      const url = URL.createObjectURL(file);
-      $("docPreview").src = url;
+      state.docBlob = file;
+      state.docFilename = file.name || "document.jpg";
+      $("docDropLabel").textContent = `Uploaded file: ${state.docFilename}`;
+      $("docPreview").src = URL.createObjectURL(file);
       $("docPreview").style.display = "inline-block";
     });
+
+    $("docCamBtn").addEventListener("click", async () => {
+      showAlert("step2Error", "", "");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showAlert("step2Error", "err", "Camera API requires HTTPS or localhost.");
+        return;
+      }
+      try {
+        stopDocCamera();
+        state.docStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        $("docVideoEl").srcObject = state.docStream;
+        $("docCamBox").style.display = "block";
+      } catch (err) {
+        showAlert("step2Error", "err", `Could not open document camera: ${err.message}`);
+      }
+    });
+
+    $("docSnapBtn").addEventListener("click", async () => {
+      const video = $("docVideoEl");
+      const canvas = $("captureCanvas");
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/jpeg", 0.95));
+      if (!blob) {
+        showAlert("step2Error", "err", "Failed to capture ID photo.");
+        return;
+      }
+      state.docBlob = blob;
+      state.docFilename = "captured_document.jpg";
+      $("docFileInput").value = "";
+      $("docDropLabel").textContent = "Captured ID photo from camera";
+      $("docPreview").src = URL.createObjectURL(blob);
+      $("docPreview").style.display = "inline-block";
+      stopDocCamera();
+    });
+
+    $("docCamCancelBtn").addEventListener("click", () => stopDocCamera());
 
     $("toStep3Btn").addEventListener("click", () => {
       const requiredIds = ["claimedIdNumber", "claimedName", "claimedDob", "claimedAddress"];
@@ -590,8 +704,8 @@
       if ($("claimedAddress").value.trim().length < 10) {
         return showAlert("step2Error", "err", "Residential Address must be at least 10 characters (include full address & PIN).");
       }
-      if (!$("docFileInput").files[0]) {
-        showAlert("step2Error", "err", "Please upload your PAN or Aadhaar image.");
+      if (!state.docBlob) {
+        showAlert("step2Error", "err", "Please upload an ID photo or capture one with the camera.");
         return;
       }
       showAlert("step2Error", "", "");
@@ -698,7 +812,7 @@
         const fd = new FormData();
         fd.append("user_local_consent", state.userLocalConsent);
         fd.append("aadhaar_consent_id", state.consentId);
-        fd.append("user_doc_file", $("docFileInput").files[0]);
+        fd.append("user_doc_file", state.docBlob, state.docFilename);
         fd.append("user_selfie", state.frame1Blob, "live_selfie.jpg");
         if (state.frame2Blob) {
           fd.append("user_selfie_challenge", state.frame2Blob, "live_challenge.jpg");
@@ -838,20 +952,31 @@
         clearInterval(consentPollTimer);
         consentPollTimer = null;
       }
+      closeDigiLockerWindow();
+      stopDocCamera();
       state.consentId = null;
+      state.authUrl = null;
+      state.docBlob = null;
+      state.docFilename = "document.jpg";
       state.frame1Blob = null;
       state.frame2Blob = null;
+
       $("localConsentBox").style.display = "flex";
       $("consentCheckbox").checked = false;
       $("initiateConsentBtn").style.display = "inline-flex";
       $("initiateConsentBtn").disabled = true;
       $("liveAuthBox").style.display = "none";
       $("toStep2Btn").disabled = true;
+      $("docFileInput").value = "";
+      $("docDropLabel").textContent = 'Click "Upload File" or here to choose your ID image, or click "Use Camera"';
+      $("docPreview").style.display = "none";
+      $("docPreview").src = "";
       $("capturedThumbs").style.display = "none";
       $("retakeBtn").style.display = "none";
       $("submitVerifyBtn").style.display = "none";
       $("captureBtn").style.display = "inline-flex";
       showAlert("consentFeedback", "", "");
+      showAlert("step2Error", "", "");
       goToStep(1);
     });
   </script>

@@ -8,7 +8,7 @@ import time
 from datetime import datetime,date,timezone
 from typing import Literal,Optional
 import asyncio
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse,HTMLResponse
 
 
 from scanner.pipeline import KYCPipeLine
@@ -111,6 +111,12 @@ async def check_consent_status(consent_id:str):
         consent_status='succeeded'
     return {'consent_id':consent_id,"status":consent_status}
 
+@app.get("/callback", include_in_schema=False)
+async def digilocker_callback():
+    return HTMLResponse(
+        "<script>if(window.opener){window.opener.postMessage({type:'digilocker_done'}, window.location.origin);}window.close();</script>"
+        "<p>DigiLocker consent completed. You can close this tab and return to KYC verification.</p>"
+    )
 
 @app.post('/api/v1/kyc/verify',response_model=KYCVerificationResponse,tags=['user'])
 async def verify_user(
