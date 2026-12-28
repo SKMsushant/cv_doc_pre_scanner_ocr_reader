@@ -52,6 +52,8 @@ services:
       DB_PORT: ${DB_PORT:-5432}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       KYC_MODE: ${KYC_MODE:-live}
+      API_KEY: ${API_KEY}
+      API_SECRET_KEY: ${API_SECRET_KEY}
     command: ["sh","-c","alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     deploy: 
       replicas: 1

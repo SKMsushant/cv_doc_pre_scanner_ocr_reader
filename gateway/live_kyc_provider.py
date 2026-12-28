@@ -313,7 +313,7 @@ class LiveKYCProvider(KYCProviderInterface):
                 return f"Error \n {exc}"
             if res.status_code!=200:
                 return "Unknown"
-            return res.json().get("data",{}).get("status","Unknown")
+            return res.json().get("data",{}).get("status","Unknow")
     
     async def fetch_citizen_record(self,
                                    consent_id:str,
